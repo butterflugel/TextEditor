@@ -31,18 +31,19 @@ public class MainActivity extends Activity {
     private boolean wrap = true, showLines = true, highlight = true;
     private int themeMode, fontSize = 14;
     private FrameLayout root;
-    private LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, recentsBox, settingsBox;
+    private LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, rightPane, recentsBox, settingsBox, rightBox;
     private HorizontalScrollView tabScroll, hScroll;
     private ScrollView vScroll;
-    private View scrim;
+    private View scrim, tabDivider;
     private TextView titleText, posText, statsText, findCount;
     private EditorView editor;
     private EditText findInput, replaceInput;
     private WebView preview;
     private LinearLayout previewBox;
     private TextView previewTitle;
-    private Button previewBtn;
-    private final List<Button> iconBtns = new ArrayList<Button>();
+    private IconView previewBtn;
+    private Button reloadBtn, closePreviewBtn;
+    private final List<IconView> iconViews = new ArrayList<IconView>();
     private final List<Doc> docs = new ArrayList<Doc>();
     private Doc active;
     private int nextId = 1, matchIndex = -1;
@@ -60,16 +61,85 @@ public class MainActivity extends Activity {
         }
     }
 
+    class IconView extends View {
+        final String kind;
+        int color;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        IconView(String kind) {
+            super(MainActivity.this);
+            this.kind = kind;
+            setClickable(true);
+            iconViews.add(this);
+        }
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float u = dp(1);
+            paint.setColor(color);
+            paint.setStrokeWidth(1.8f * u);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            if (kind.equals("menu")) {
+                paint.setStyle(Paint.Style.STROKE);
+                for (int i = -1; i <= 1; i++) canvas.drawLine(cx - 8 * u, cy + i * 5.5f * u, cx + 8 * u, cy + i * 5.5f * u, paint);
+            } else if (kind.equals("search")) {
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawCircle(cx - 2 * u, cy - 2 * u, 6.5f * u, paint);
+                canvas.drawLine(cx + 2.8f * u, cy + 2.8f * u, cx + 8 * u, cy + 8 * u, paint);
+            } else if (kind.equals("play")) {
+                paint.setStyle(Paint.Style.FILL);
+                Path p = new Path();
+                p.moveTo(cx - 5 * u, cy - 8 * u);
+                p.lineTo(cx + 8 * u, cy);
+                p.lineTo(cx - 5 * u, cy + 8 * u);
+                p.close();
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("more")) {
+                paint.setStyle(Paint.Style.FILL);
+                for (int i = -1; i <= 1; i++) canvas.drawCircle(cx, cy + i * 6.5f * u, 1.9f * u, paint);
+            }
+        }
+    }
+
     class EditorView extends EditText {
         private final Paint gutterPaint = new Paint();
         private final Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean gutterDrag;
         EditorView(Context c) { super(c); }
+        public boolean onTouchEvent(MotionEvent e) {
+            if (showLines && vScroll != null && e.getX() < dp(46)) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
+                    gutterDrag = true;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    int[] loc = new int[2];
+                    vScroll.getLocationOnScreen(loc);
+                    float rel = e.getRawY() - loc[1];
+                    float ratio = Math.max(0f, Math.min(1f, rel / Math.max(1, vScroll.getHeight())));
+                    int maxScroll = Math.max(0, getHeight() - vScroll.getHeight());
+                    vScroll.scrollTo(0, (int) (ratio * maxScroll));
+                    return true;
+                }
+                if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                    gutterDrag = false;
+                    return true;
+                }
+            }
+            return super.onTouchEvent(e);
+        }
         protected void onDraw(Canvas canvas) {
             if (showLines && getLayout() != null) {
                 int gw = dp(46);
-                gutterPaint.setColor(cSurface);
                 Rect clip = canvas.getClipBounds();
+                gutterPaint.setColor(cSurface);
                 canvas.drawRect(clip.left, clip.top, gw, clip.bottom, gutterPaint);
+                if (vScroll != null && getHeight() > vScroll.getHeight()) {
+                    int viewH = vScroll.getHeight();
+                    int contentH = getHeight();
+                    int scrollY = vScroll.getScrollY();
+                    float thumbH = Math.max(dp(36), (float) viewH * viewH / contentH);
+                    float thumbTop = scrollY + (viewH - thumbH) * scrollY / Math.max(1, contentH - viewH);
+                    gutterPaint.setColor((cAccent & 0x00FFFFFF) | 0x38000000);
+                    canvas.drawRoundRect(new RectF(dp(3), thumbTop, gw - dp(3), thumbTop + thumbH), dp(8), dp(8), gutterPaint);
+                }
                 gutterPaint.setColor(cBorder);
                 canvas.drawRect(gw - 1, clip.top, gw, clip.bottom, gutterPaint);
                 numPaint.setColor(cMuted);
@@ -81,8 +151,9 @@ public class MainActivity extends Activity {
                 int last = Math.min(layout.getLineCount() - 1, layout.getLineForVertical(clip.bottom - getTotalPaddingTop()));
                 int lineNo = 0;
                 for (int i = 0; i <= last; i++) {
-                    if (i == 0 || getText().charAt(layout.getLineStart(i) - 1) == '\n') lineNo++;
-                    if (i >= first && (i == 0 || getText().charAt(layout.getLineStart(i) - 1) == '\n')) {
+                    boolean lineStart = i == 0 || getText().charAt(layout.getLineStart(i) - 1) == '\n';
+                    if (lineStart) lineNo++;
+                    if (i >= first && lineStart) {
                         float y = layout.getLineBaseline(i) + getTotalPaddingTop();
                         canvas.drawText(String.valueOf(lineNo), gw - dp(8), y, numPaint);
                     }
@@ -131,7 +202,7 @@ public class MainActivity extends Activity {
 
     public void onBackPressed() {
         if (previewOpen) { closePreview(); return; }
-        if (drawer.getVisibility() == View.VISIBLE) { closeDrawer(); return; }
+        if (drawer.getVisibility() == View.VISIBLE || rightPane.getVisibility() == View.VISIBLE) { closePanes(); return; }
         if (findOpen) { closeFind(); return; }
         super.onBackPressed();
     }
@@ -162,22 +233,20 @@ public class MainActivity extends Activity {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(dp(4), dp(4), dp(4), dp(4));
-        Button drawerBtn = iconBtn("☰");
+        IconView drawerBtn = new IconView("menu");
         titleText = new TextView(this);
         titleText.setTextSize(16);
         titleText.setTypeface(null, Typeface.BOLD);
         titleText.setSingleLine(true);
         titleText.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         titleText.setPadding(dp(6), 0, dp(6), 0);
-        Button searchBtn = iconBtn("⌕");
-        previewBtn = iconBtn("▶");
-        Button saveBtn = iconBtn("⭳");
-        Button menuBtn = iconBtn("⋮");
+        IconView searchBtn = new IconView("search");
+        previewBtn = new IconView("play");
+        IconView menuBtn = new IconView("more");
         topBar.addView(drawerBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(titleText, new LinearLayout.LayoutParams(0, -2, 1f));
         topBar.addView(searchBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(previewBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        topBar.addView(saveBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         mainCol.addView(topBar, lp(-1, -2));
         tabScroll = new HorizontalScrollView(this);
@@ -187,6 +256,8 @@ public class MainActivity extends Activity {
         tabStrip.setPadding(dp(8), dp(6), dp(8), dp(0));
         tabScroll.addView(tabStrip, lp(-2, -2));
         mainCol.addView(tabScroll, lp(-1, -2));
+        tabDivider = new View(this);
+        mainCol.addView(tabDivider, lp(-1, Math.max(1, dp(1))));
         findBar = new LinearLayout(this);
         findBar.setOrientation(LinearLayout.VERTICAL);
         findBar.setPadding(dp(8), dp(6), dp(8), dp(6));
@@ -223,9 +294,9 @@ public class MainActivity extends Activity {
         applyEditorPadding();
         vScroll = new ScrollView(this);
         vScroll.setFillViewport(true);
-        vScroll.setVerticalScrollBarEnabled(true);
-        vScroll.setScrollbarFadingEnabled(false);
+        vScroll.setVerticalScrollBarEnabled(false);
         vScroll.addView(editor, new ScrollView.LayoutParams(-1, -2));
+        vScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> editor.invalidate());
         hScroll = new HorizontalScrollView(this);
         hScroll.setFillViewport(true);
         hScroll.setHorizontalScrollBarEnabled(true);
@@ -246,54 +317,30 @@ public class MainActivity extends Activity {
         scrim.setBackgroundColor(0x66000000);
         scrim.setVisibility(View.GONE);
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
-        drawer = new LinearLayout(this);
-        drawer.setOrientation(LinearLayout.VERTICAL);
-        drawer.setVisibility(View.GONE);
-        ScrollView drawerScroll = new ScrollView(this);
-        LinearLayout drawerInner = new LinearLayout(this);
-        drawerInner.setOrientation(LinearLayout.VERTICAL);
-        drawerInner.setPadding(dp(16), dp(20), dp(16), dp(20));
-        TextView appName = new TextView(this);
-        appName.setText("Text Editor");
-        appName.setTextSize(20);
-        appName.setTypeface(null, Typeface.BOLD);
-        appName.setTag("primary");
-        drawerInner.addView(appName);
-        Button newBtn = drawerBtn("＋   New document");
-        Button openBtn = drawerBtn("▤   Open file");
-        drawerInner.addView(newBtn);
-        drawerInner.addView(openBtn);
-        drawerInner.addView(sectionLabel("RECENT"));
-        recentsBox = new LinearLayout(this);
-        recentsBox.setOrientation(LinearLayout.VERTICAL);
-        drawerInner.addView(recentsBox);
-        drawerInner.addView(sectionLabel("SETTINGS"));
-        settingsBox = new LinearLayout(this);
-        settingsBox.setOrientation(LinearLayout.VERTICAL);
-        drawerInner.addView(settingsBox);
-        drawerScroll.addView(drawerInner);
-        drawer.addView(drawerScroll, new LinearLayout.LayoutParams(-1, -1));
-        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(300), -1);
-        dlp.gravity = Gravity.START;
-        root.addView(drawer, dlp);
+        drawer = makePane(Gravity.START);
+        rightPane = makePane(Gravity.END);
         previewBox = new LinearLayout(this);
         previewBox.setOrientation(LinearLayout.VERTICAL);
         previewBox.setVisibility(View.GONE);
         LinearLayout pBar = new LinearLayout(this);
         pBar.setOrientation(LinearLayout.HORIZONTAL);
         pBar.setGravity(Gravity.CENTER_VERTICAL);
-        pBar.setPadding(dp(12), dp(6), dp(6), dp(6));
+        pBar.setPadding(dp(14), dp(8), dp(10), dp(8));
         pBar.setTag("surface");
         previewTitle = new TextView(this);
         previewTitle.setTextSize(14);
         previewTitle.setTypeface(null, Typeface.BOLD);
         previewTitle.setSingleLine(true);
         previewTitle.setEllipsize(TextUtils.TruncateAt.END);
-        Button reloadBtn = smallBtn("↻");
-        Button closeP = smallBtn("✕");
+        reloadBtn = circleBtn("↻");
+        closePreviewBtn = circleBtn("✕");
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        cp.setMargins(dp(8), 0, 0, 0);
         pBar.addView(previewTitle, new LinearLayout.LayoutParams(0, -2, 1f));
-        pBar.addView(reloadBtn, new LinearLayout.LayoutParams(dp(46), dp(42)));
-        pBar.addView(closeP, new LinearLayout.LayoutParams(dp(46), dp(42)));
+        pBar.addView(reloadBtn, cp);
+        LinearLayout.LayoutParams cp2 = new LinearLayout.LayoutParams(dp(42), dp(42));
+        cp2.setMargins(dp(8), 0, 0, 0);
+        pBar.addView(closePreviewBtn, cp2);
         previewBox.addView(pBar, lp(-1, -2));
         preview = new WebView(this);
         WebSettings ws = preview.getSettings();
@@ -307,21 +354,17 @@ public class MainActivity extends Activity {
         root.addView(previewBox, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         drawerBtn.setOnClickListener(v -> openDrawer());
-        scrim.setOnClickListener(v -> closeDrawer());
-        newBtn.setOnClickListener(v -> { closeDrawer(); addDoc(newDoc(uniqueName("untitled", "txt"), "", false)); });
-        openBtn.setOnClickListener(v -> { closeDrawer(); pickOpen(); });
+        menuBtn.setOnClickListener(v -> openRightPane());
+        scrim.setOnClickListener(v -> closePanes());
         searchBtn.setOnClickListener(v -> { if (findOpen) closeFind(); else openFind(); });
         previewBtn.setOnClickListener(v -> openPreview());
-        saveBtn.setOnClickListener(v -> saveDoc());
-        menuBtn.setOnClickListener(v -> showMenu(v));
-        titleText.setOnClickListener(v -> renameDoc());
         prevM.setOnClickListener(v -> stepMatch(-1));
         nextM.setOnClickListener(v -> stepMatch(1));
         closeF.setOnClickListener(v -> closeFind());
         repBtn.setOnClickListener(v -> replaceOne());
         repAllBtn.setOnClickListener(v -> replaceAll());
         reloadBtn.setOnClickListener(v -> loadPreview());
-        closeP.setOnClickListener(v -> closePreview());
+        closePreviewBtn.setOnClickListener(v -> closePreview());
         findInput.addTextChangedListener(new SimpleWatcher() {
             public void onTextChanged(CharSequence s, int a, int b, int c) { computeMatches(true); }
         });
@@ -362,6 +405,26 @@ public class MainActivity extends Activity {
         vScroll.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             if (editor.getMinHeight() != vScroll.getHeight()) editor.setMinHeight(vScroll.getHeight());
         });
+    }
+
+    private LinearLayout makePane(int gravity) {
+        LinearLayout pane = new LinearLayout(this);
+        pane.setOrientation(LinearLayout.VERTICAL);
+        pane.setVisibility(View.GONE);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(300), -1);
+        p.gravity = gravity;
+        root.addView(pane, p);
+        return pane;
+    }
+
+    private ScrollView paneScroll(LinearLayout pane, LinearLayout inner) {
+        pane.removeAllViews();
+        ScrollView sv = new ScrollView(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setPadding(dp(18), dp(22), dp(18), dp(22));
+        sv.addView(inner);
+        pane.addView(sv, new LinearLayout.LayoutParams(-1, -1));
+        return sv;
     }
 
     abstract static class SimpleWatcher implements TextWatcher {
@@ -418,6 +481,19 @@ public class MainActivity extends Activity {
 
     private void closeDoc(Doc d) {
         if (d == active) syncActive();
+        if (d.dirty && !d.content.isEmpty()) {
+            new AlertDialog.Builder(this)
+                .setTitle("Close " + d.name)
+                .setMessage("This document has unsaved changes. Close it anyway?")
+                .setPositiveButton("Close", (di, w) -> doClose(d))
+                .setNegativeButton("Cancel", null)
+                .show();
+            return;
+        }
+        doClose(d);
+    }
+
+    private void doClose(Doc d) {
         int idx = docs.indexOf(d);
         boolean was = d == active;
         docs.remove(d);
@@ -437,7 +513,6 @@ public class MainActivity extends Activity {
         if (active == null) return;
         titleText.setText(active.name + (active.dirty ? "  ●" : ""));
         previewBtn.setVisibility(active.type.equals("html") ? View.VISIBLE : View.GONE);
-        tabScroll.setVisibility(docs.size() > 1 ? View.VISIBLE : View.GONE);
         tabStrip.removeAllViews();
         for (final Doc d : docs) {
             LinearLayout tab = new LinearLayout(this);
@@ -445,7 +520,7 @@ public class MainActivity extends Activity {
             tab.setGravity(Gravity.CENTER_VERTICAL);
             tab.setPadding(dp(11), dp(7), dp(3), dp(7));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(d == active ? cSurface : 0);
+            bg.setColor(d == active ? cBg : 0);
             bg.setCornerRadii(new float[]{dp(10), dp(10), dp(10), dp(10), 0, 0, 0, 0});
             if (d == active) bg.setStroke(dp(1), cBorder);
             tab.setBackground(bg);
@@ -574,8 +649,7 @@ public class MainActivity extends Activity {
             }
             width = Math.max(viewport, (int) max + editor.getPaddingLeft() + editor.getPaddingRight() + dp(24));
         }
-        ScrollView.LayoutParams p = new ScrollView.LayoutParams(width, -2);
-        editor.setLayoutParams(p);
+        editor.setLayoutParams(new ScrollView.LayoutParams(width, -2));
         hScroll.setHorizontalScrollBarEnabled(!wrap);
     }
 
@@ -637,10 +711,12 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(cBg);
         mainCol.setBackgroundColor(cBg);
         topBar.setBackgroundColor(cSurface);
-        tabScroll.setBackgroundColor(cBg);
+        tabScroll.setBackgroundColor(cSurface);
+        tabDivider.setBackgroundColor(cBorder);
         findBar.setBackgroundColor(cSurface);
         statusBar.setBackgroundColor(cSurface);
         drawer.setBackgroundColor(cSurface);
+        rightPane.setBackgroundColor(cSurface);
         previewBox.setBackgroundColor(cSurface);
         editor.setTextColor(cText);
         editor.setHintTextColor(cMuted);
@@ -654,12 +730,25 @@ public class MainActivity extends Activity {
             in.setTextColor(cText);
             in.setHintTextColor(cMuted);
         }
-        for (Button b : iconBtns) {
-            b.setTextColor(b == previewBtn ? cAccent : cText);
-            b.setBackgroundColor(0);
+        for (IconView iv : iconViews) {
+            iv.color = iv.kind.equals("play") ? cAccent : cText;
+            iv.invalidate();
         }
+        GradientDrawable reloadBg = new GradientDrawable();
+        reloadBg.setShape(GradientDrawable.OVAL);
+        reloadBg.setColor(cSurface2);
+        reloadBg.setStroke(dp(1), cBorder);
+        reloadBtn.setBackground(reloadBg);
+        reloadBtn.setTextColor(cText);
+        GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(cAccent);
+        closePreviewBtn.setBackground(closeBg);
+        closePreviewBtn.setTextColor(cAccentInk);
         recolorTree(drawer);
+        recolorTree(rightPane);
         recolorTree(previewBox);
+        recolorTree(findBar);
         getWindow().setStatusBarColor(cSurface);
         getWindow().setNavigationBarColor(cSurface);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
@@ -671,12 +760,14 @@ public class MainActivity extends Activity {
 
     private void recolorTree(View v) {
         if (v instanceof TextView && !(v instanceof Button)) {
-            Object tag = v.getTag();
-            ((TextView) v).setTextColor("muted".equals(tag) ? cMuted : cText);
+            ((TextView) v).setTextColor("muted".equals(v.getTag()) ? cMuted : cText);
         }
         if (v instanceof Button) {
-            ((Button) v).setTextColor("danger".equals(v.getTag()) ? cRed : cText);
-            if ("small".equals(v.getTag())) ((Button) v).setBackground(round(cSurface2, cBorder, 9));
+            Button b = (Button) v;
+            if (b != reloadBtn && b != closePreviewBtn) {
+                b.setTextColor("danger".equals(b.getTag()) ? cRed : cText);
+                if ("small".equals(b.getTag())) b.setBackground(round(cSurface2, cBorder, 9));
+            }
         }
         if ("surface".equals(v.getTag())) v.setBackgroundColor(cSurface);
         if (v instanceof ViewGroup) {
@@ -695,19 +786,61 @@ public class MainActivity extends Activity {
 
     private void openDrawer() {
         buildDrawer();
+        rightPane.setVisibility(View.GONE);
         scrim.setVisibility(View.VISIBLE);
         drawer.setVisibility(View.VISIBLE);
         drawer.setTranslationX(-dp(300));
         drawer.animate().translationX(0).setDuration(200).start();
     }
 
-    private void closeDrawer() {
-        drawer.animate().translationX(-dp(300)).setDuration(180)
-            .withEndAction(() -> { drawer.setVisibility(View.GONE); scrim.setVisibility(View.GONE); }).start();
+    private void openRightPane() {
+        if (active == null) return;
+        syncActive();
+        buildRightPane();
+        drawer.setVisibility(View.GONE);
+        scrim.setVisibility(View.VISIBLE);
+        rightPane.setVisibility(View.VISIBLE);
+        rightPane.setTranslationX(dp(300));
+        rightPane.animate().translationX(0).setDuration(200).start();
+    }
+
+    private void closePanes() {
+        if (drawer.getVisibility() == View.VISIBLE) {
+            drawer.animate().translationX(-dp(300)).setDuration(180)
+                .withEndAction(() -> drawer.setVisibility(View.GONE)).start();
+        }
+        if (rightPane.getVisibility() == View.VISIBLE) {
+            rightPane.animate().translationX(dp(300)).setDuration(180)
+                .withEndAction(() -> rightPane.setVisibility(View.GONE)).start();
+        }
+        scrim.setVisibility(View.GONE);
     }
 
     private void buildDrawer() {
-        recentsBox.removeAllViews();
+        LinearLayout inner = new LinearLayout(this);
+        paneScroll(drawer, inner);
+        TextView appName = new TextView(this);
+        appName.setText("Text Editor");
+        appName.setTextSize(20);
+        appName.setTypeface(null, Typeface.BOLD);
+        inner.addView(appName);
+        inner.addView(sectionLabel("DOCUMENT"));
+        Button newBtn = paneRow("New document");
+        Button openBtn = paneRow("Open file");
+        Button saveBtn = paneRow("Save");
+        Button saveAsBtn = paneRow("Save as");
+        inner.addView(newBtn);
+        inner.addView(openBtn);
+        inner.addView(saveBtn);
+        inner.addView(saveAsBtn);
+        newBtn.setOnClickListener(v -> { closePanes(); addDoc(newDoc(uniqueName("untitled", "txt"), "", false)); });
+        openBtn.setOnClickListener(v -> { closePanes(); pickOpen(); });
+        saveBtn.setOnClickListener(v -> { closePanes(); saveDoc(false); });
+        saveAsBtn.setOnClickListener(v -> { closePanes(); saveDoc(true); });
+        inner.addView(sectionLabel("RECENT"));
+        recentsBox = new LinearLayout(this);
+        recentsBox.setOrientation(LinearLayout.VERTICAL);
+        inner.addView(recentsBox);
         List<String[]> recents = loadRecents();
         if (recents.isEmpty()) {
             TextView empty = new TextView(this);
@@ -718,11 +851,30 @@ public class MainActivity extends Activity {
             recentsBox.addView(empty);
         }
         for (final String[] r : recents) {
-            Button b = drawerBtn("▤   " + r[1]);
-            b.setOnClickListener(v -> { closeDrawer(); openUri(Uri.parse(r[0])); });
+            Button b = paneRow(r[1]);
+            b.setOnClickListener(v -> { closePanes(); openUri(Uri.parse(r[0])); });
             recentsBox.addView(b);
         }
-        settingsBox.removeAllViews();
+        if (!recents.isEmpty()) {
+            Button clearHist = paneRow("Clear history");
+            clearHist.setTag("danger");
+            clearHist.setOnClickListener(v -> {
+                new AlertDialog.Builder(this)
+                    .setTitle("Clear history")
+                    .setMessage("Remove all recent files from this list? Open documents are not affected.")
+                    .setPositiveButton("Clear", (di, w) -> {
+                        prefs.edit().remove("recents").apply();
+                        buildDrawer();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            });
+            inner.addView(clearHist);
+        }
+        inner.addView(sectionLabel("SETTINGS"));
+        settingsBox = new LinearLayout(this);
+        settingsBox.setOrientation(LinearLayout.VERTICAL);
+        inner.addView(settingsBox);
         String themeName = themeMode == 0 ? "System" : themeMode == 1 ? "Day" : "Night";
         settingsBox.addView(settingRow("Theme", themeName, () -> {
             themeMode = (themeMode + 1) % 3;
@@ -761,6 +913,49 @@ public class MainActivity extends Activity {
             buildDrawer();
         }));
         recolorTree(drawer);
+    }
+
+    private void buildRightPane() {
+        LinearLayout inner = new LinearLayout(this);
+        paneScroll(rightPane, inner);
+        TextView name = new TextView(this);
+        name.setText(active.name);
+        name.setTextSize(17);
+        name.setTypeface(null, Typeface.BOLD);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        inner.addView(name);
+        TextView meta = new TextView(this);
+        meta.setText(active.type.toUpperCase() + (active.dirty ? "  ·  Unsaved changes" : "  ·  Saved"));
+        meta.setTextSize(12);
+        meta.setTag("muted");
+        meta.setPadding(0, dp(3), 0, 0);
+        inner.addView(meta);
+        inner.addView(sectionLabel("EDIT"));
+        Button undoBtn = paneRow("Undo");
+        Button redoBtn = paneRow("Redo");
+        Button findBtn = paneRow("Find & replace");
+        Button gotoBtn = paneRow("Go to line");
+        inner.addView(undoBtn);
+        inner.addView(redoBtn);
+        inner.addView(findBtn);
+        inner.addView(gotoBtn);
+        undoBtn.setOnClickListener(v -> { closePanes(); editor.onTextContextMenuItem(android.R.id.undo); });
+        redoBtn.setOnClickListener(v -> { closePanes(); editor.onTextContextMenuItem(android.R.id.redo); });
+        findBtn.setOnClickListener(v -> { closePanes(); openFind(); });
+        gotoBtn.setOnClickListener(v -> { closePanes(); goToLine(); });
+        inner.addView(sectionLabel("DOCUMENT"));
+        Button dupBtn = paneRow("Duplicate");
+        Button copyBtn = paneRow("Copy all");
+        Button clearBtn = paneRow("Clear");
+        clearBtn.setTag("danger");
+        inner.addView(dupBtn);
+        inner.addView(copyBtn);
+        inner.addView(clearBtn);
+        dupBtn.setOnClickListener(v -> { closePanes(); duplicateDoc(); });
+        copyBtn.setOnClickListener(v -> { closePanes(); copyAll(); });
+        clearBtn.setOnClickListener(v -> { closePanes(); clearDoc(); });
+        recolorTree(rightPane);
     }
 
     private View settingRow(String label, String value, Runnable action) {
@@ -820,10 +1015,10 @@ public class MainActivity extends Activity {
         startActivityForResult(i, REQ_OPEN);
     }
 
-    private void saveDoc() {
+    private void saveDoc(boolean saveAs) {
         if (active == null) return;
         syncActive();
-        if (active.uri != null) {
+        if (!saveAs && active.uri != null) {
             try {
                 writeUri(active.uri, active.content);
                 active.dirty = false;
@@ -1060,37 +1255,6 @@ public class MainActivity extends Activity {
         toast("Replaced " + count + (count == 1 ? " match" : " matches"));
     }
 
-    private void showMenu(View anchor) {
-        if (active == null) return;
-        syncActive();
-        PopupMenu pm = new PopupMenu(this, anchor);
-        Menu m = pm.getMenu();
-        m.add(0, 1, 0, "Undo");
-        m.add(0, 2, 0, "Redo");
-        m.add(0, 3, 0, "Go to line");
-        m.add(0, 4, 0, "Rename");
-        m.add(0, 5, 0, "Duplicate");
-        m.add(0, 6, 0, "Save as");
-        m.add(0, 7, 0, "Copy all");
-        m.add(0, 8, 0, "Clear");
-        m.add(0, 9, 0, "Close document");
-        pm.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 1: editor.onTextContextMenuItem(android.R.id.undo); return true;
-                case 2: editor.onTextContextMenuItem(android.R.id.redo); return true;
-                case 3: goToLine(); return true;
-                case 4: renameDoc(); return true;
-                case 5: duplicateDoc(); return true;
-                case 6: active.uri = null; saveDoc(); return true;
-                case 7: copyAll(); return true;
-                case 8: clearDoc(); return true;
-                case 9: closeDoc(active); return true;
-            }
-            return false;
-        });
-        pm.show();
-    }
-
     private void goToLine() {
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -1114,36 +1278,6 @@ public class MainActivity extends Activity {
                     scrollToCursor();
                     updatePos();
                 } catch (Exception ignored) {}
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
-    }
-
-    private void renameDoc() {
-        if (active == null) return;
-        final EditText input = new EditText(this);
-        input.setText(active.name);
-        input.setSingleLine(true);
-        int dot = active.name.lastIndexOf('.');
-        input.setSelection(0, dot > 0 ? dot : active.name.length());
-        new AlertDialog.Builder(this)
-            .setTitle("Rename")
-            .setView(input)
-            .setPositiveButton("Rename", (di, w) -> {
-                String name = input.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "-");
-                if (name.isEmpty()) return;
-                if (extOf(name).isEmpty()) name = name + "." + active.type;
-                if (hasName(name) && !name.equals(active.name)) { toast("Name already used"); return; }
-                if (!name.equals(active.name)) {
-                    active.name = name;
-                    active.uri = null;
-                    active.type = detectType(name, active.content);
-                    active.dirty = true;
-                    renderTabs();
-                    updatePos();
-                    scheduleHighlight();
-                    scheduleSave();
-                }
             })
             .setNegativeButton("Cancel", null)
             .show();
@@ -1277,18 +1411,6 @@ public class MainActivity extends Activity {
         return "txt";
     }
 
-    private Button iconBtn(String text) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setTextSize(19);
-        b.setPadding(0, 0, 0, 0);
-        b.setMinWidth(0); b.setMinimumWidth(0);
-        b.setMinHeight(0); b.setMinimumHeight(0);
-        b.setBackgroundColor(0);
-        iconBtns.add(b);
-        return b;
-    }
-
     private Button smallBtn(String text) {
         Button b = new Button(this);
         b.setText(text);
@@ -1304,7 +1426,17 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private Button drawerBtn(String text) {
+    private Button circleBtn(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(16);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setMinHeight(0); b.setMinimumHeight(0);
+        return b;
+    }
+
+    private Button paneRow(String text) {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
@@ -1313,6 +1445,8 @@ public class MainActivity extends Activity {
         b.setPadding(0, dp(12), 0, dp(12));
         b.setMinWidth(0); b.setMinimumWidth(0);
         b.setBackgroundColor(0);
+        b.setSingleLine(true);
+        b.setEllipsize(TextUtils.TruncateAt.END);
         return b;
     }
 
@@ -1322,7 +1456,7 @@ public class MainActivity extends Activity {
         t.setTextSize(11);
         t.setTypeface(null, Typeface.BOLD);
         t.setTag("muted");
-        t.setPadding(0, dp(22), 0, dp(4));
+        t.setPadding(0, dp(24), 0, dp(4));
         return t;
     }
 
