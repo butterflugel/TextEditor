@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     private HorizontalScrollView tabScroll, hScroll;
     private ScrollView vScroll;
     private View scrim, tabDivider, statusDivider, findDivider;
-    private TextView titleText, versionText, posText, statsText, findCount;
+    private TextView titleText, posText, statsText, findCount;
     private EditorView editor;
     private EditText findInput, replaceInput;
     private WebView preview;
@@ -80,55 +80,243 @@ public class MainActivity extends Activity {
         protected void onDraw(Canvas canvas) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f;
             float u = dp(1);
+            float ox = cx - 12 * u, oy = cy - 12 * u;
             paint.setColor(color);
-            paint.setStrokeWidth(1.8f * u);
+            paint.setStrokeWidth(2f * u);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStyle(Paint.Style.STROKE);
             if (kind.equals("panelLeft") || kind.equals("panelRight")) {
-                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.8f * u);
                 RectF r = new RectF(cx - 9 * u, cy - 8 * u, cx + 9 * u, cy + 8 * u);
                 canvas.drawRoundRect(r, 2.5f * u, 2.5f * u, paint);
                 float x = kind.equals("panelLeft") ? cx - 3 * u : cx + 3 * u;
                 canvas.drawLine(x, cy - 8 * u, x, cy + 8 * u, paint);
             } else if (kind.equals("search")) {
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawCircle(cx - 2 * u, cy - 2 * u, 6.5f * u, paint);
-                canvas.drawLine(cx + 2.8f * u, cy + 2.8f * u, cx + 8 * u, cy + 8 * u, paint);
+                canvas.drawCircle(ox + 11 * u, oy + 11 * u, 7 * u, paint);
+                canvas.drawLine(ox + 21 * u, oy + 21 * u, ox + 16.7f * u, oy + 16.7f * u, paint);
             } else if (kind.equals("play")) {
                 paint.setStyle(Paint.Style.FILL);
                 Path p = new Path();
-                p.moveTo(cx - 5 * u, cy - 8 * u);
-                p.lineTo(cx + 8 * u, cy);
-                p.lineTo(cx - 5 * u, cy + 8 * u);
+                p.moveTo(ox + 8 * u, oy + 5.5f * u);
+                p.lineTo(ox + 19 * u, oy + 12 * u);
+                p.lineTo(ox + 8 * u, oy + 18.5f * u);
                 p.close();
                 canvas.drawPath(p, paint);
             } else if (kind.equals("reload")) {
-                paint.setStyle(Paint.Style.STROKE);
-                RectF r = new RectF(cx - 7.5f * u, cy - 7.5f * u, cx + 7.5f * u, cy + 7.5f * u);
-                canvas.drawArc(r, -30, 300, false, paint);
-                paint.setStyle(Paint.Style.FILL);
+                RectF r = new RectF(ox + 3 * u, oy + 3 * u, ox + 21 * u, oy + 21 * u);
+                canvas.drawArc(r, 0, 315, false, paint);
                 Path p = new Path();
-                p.moveTo(cx + 6.2f * u, cy - 7.8f * u);
-                p.lineTo(cx - 1.9f * u, cy - 11.1f * u);
-                p.lineTo(cx - 1.3f * u, cy - 4.1f * u);
-                p.close();
+                p.moveTo(ox + 21 * u, oy + 3 * u);
+                p.lineTo(ox + 21 * u, oy + 9 * u);
+                p.lineTo(ox + 15 * u, oy + 9 * u);
                 canvas.drawPath(p, paint);
             } else if (kind.equals("close")) {
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawLine(cx - 5.5f * u, cy - 5.5f * u, cx + 5.5f * u, cy + 5.5f * u, paint);
-                canvas.drawLine(cx + 5.5f * u, cy - 5.5f * u, cx - 5.5f * u, cy + 5.5f * u, paint);
-            } else if (kind.equals("up") || kind.equals("down")) {
-                paint.setStyle(Paint.Style.STROKE);
-                float d = kind.equals("up") ? -1 : 1;
+                paint.setStrokeWidth(2.2f * u);
+                canvas.drawLine(ox + 18 * u, oy + 6 * u, ox + 6 * u, oy + 18 * u, paint);
+                canvas.drawLine(ox + 6 * u, oy + 6 * u, ox + 18 * u, oy + 18 * u, paint);
+            } else if (kind.equals("up")) {
                 Path p = new Path();
-                p.moveTo(cx - 6 * u, cy - d * 3 * u);
-                p.lineTo(cx, cy + d * 3.5f * u);
-                p.lineTo(cx + 6 * u, cy - d * 3 * u);
+                p.moveTo(ox + 18 * u, oy + 15 * u);
+                p.lineTo(ox + 12 * u, oy + 9 * u);
+                p.lineTo(ox + 6 * u, oy + 15 * u);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("down")) {
+                Path p = new Path();
+                p.moveTo(ox + 6 * u, oy + 9 * u);
+                p.lineTo(ox + 12 * u, oy + 15 * u);
+                p.lineTo(ox + 18 * u, oy + 9 * u);
                 canvas.drawPath(p, paint);
             } else if (kind.equals("plus")) {
+                canvas.drawLine(ox + 12 * u, oy + 5 * u, ox + 12 * u, oy + 19 * u, paint);
+                canvas.drawLine(ox + 5 * u, oy + 12 * u, ox + 19 * u, oy + 12 * u, paint);
+            } else if (kind.equals("folder")) {
+                Path p = new Path();
+                p.moveTo(ox + 3 * u, oy + 7 * u);
+                p.arcTo(new RectF(ox + 3 * u, oy + 5 * u, ox + 7 * u, oy + 9 * u), 180, 90);
+                p.lineTo(ox + 9 * u, oy + 5 * u);
+                p.lineTo(ox + 11 * u, oy + 7 * u);
+                p.lineTo(ox + 19 * u, oy + 7 * u);
+                p.arcTo(new RectF(ox + 17 * u, oy + 7 * u, ox + 21 * u, oy + 11 * u), -90, 90);
+                p.lineTo(ox + 21 * u, oy + 18 * u);
+                p.arcTo(new RectF(ox + 17 * u, oy + 16 * u, ox + 21 * u, oy + 20 * u), 0, 90);
+                p.lineTo(ox + 5 * u, oy + 20 * u);
+                p.arcTo(new RectF(ox + 3 * u, oy + 16 * u, ox + 7 * u, oy + 20 * u), 90, 90);
+                p.close();
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("save") || kind.equals("saveAs")) {
+                Path p = new Path();
+                p.moveTo(ox + 19 * u, oy + 21 * u);
+                p.lineTo(ox + 5 * u, oy + 21 * u);
+                p.arcTo(new RectF(ox + 3 * u, oy + 17 * u, ox + 7 * u, oy + 21 * u), 90, 90);
+                p.lineTo(ox + 3 * u, oy + 5 * u);
+                p.arcTo(new RectF(ox + 3 * u, oy + 3 * u, ox + 7 * u, oy + 7 * u), 180, 90);
+                p.lineTo(ox + 16 * u, oy + 3 * u);
+                p.lineTo(ox + 21 * u, oy + 8 * u);
+                p.lineTo(ox + 21 * u, oy + 19 * u);
+                p.arcTo(new RectF(ox + 17 * u, oy + 17 * u, ox + 21 * u, oy + 21 * u), 0, 90);
+                p.close();
+                canvas.drawPath(p, paint);
+                Path q = new Path();
+                q.moveTo(ox + 17 * u, oy + 21 * u);
+                q.lineTo(ox + 17 * u, oy + 13 * u);
+                q.lineTo(ox + 7 * u, oy + 13 * u);
+                q.lineTo(ox + 7 * u, oy + 21 * u);
+                q.moveTo(ox + 7 * u, oy + 3 * u);
+                q.lineTo(ox + 7 * u, oy + 8 * u);
+                q.lineTo(ox + 15 * u, oy + 8 * u);
+                canvas.drawPath(q, paint);
+                if (kind.equals("saveAs")) {
+                    paint.setStrokeWidth(2.2f * u);
+                    canvas.drawLine(ox + 18.5f * u, oy + 15.5f * u, ox + 18.5f * u, oy + 20.5f * u, paint);
+                    canvas.drawLine(ox + 16 * u, oy + 18 * u, ox + 21 * u, oy + 18 * u, paint);
+                }
+            } else if (kind.equals("file")) {
+                Path p = new Path();
+                p.moveTo(ox + 14 * u, oy + 3 * u);
+                p.lineTo(ox + 6 * u, oy + 3 * u);
+                p.arcTo(new RectF(ox + 4 * u, oy + 3 * u, ox + 8 * u, oy + 7 * u), -90, -90);
+                p.lineTo(ox + 4 * u, oy + 19 * u);
+                p.arcTo(new RectF(ox + 4 * u, oy + 17 * u, ox + 8 * u, oy + 21 * u), 180, -90);
+                p.lineTo(ox + 18 * u, oy + 21 * u);
+                p.arcTo(new RectF(ox + 16 * u, oy + 17 * u, ox + 20 * u, oy + 21 * u), 90, -90);
+                p.lineTo(ox + 20 * u, oy + 9 * u);
+                p.close();
+                canvas.drawPath(p, paint);
+                Path q = new Path();
+                q.moveTo(ox + 14 * u, oy + 3 * u);
+                q.lineTo(ox + 14 * u, oy + 9 * u);
+                q.lineTo(ox + 20 * u, oy + 9 * u);
+                canvas.drawPath(q, paint);
+            } else if (kind.equals("trash")) {
+                Path p = new Path();
+                p.moveTo(ox + 3 * u, oy + 6 * u);
+                p.lineTo(ox + 21 * u, oy + 6 * u);
+                p.moveTo(ox + 8 * u, oy + 6 * u);
+                p.lineTo(ox + 8 * u, oy + 4 * u);
+                p.arcTo(new RectF(ox + 8 * u, oy + 3 * u, ox + 10 * u, oy + 5 * u), 180, 90);
+                p.lineTo(ox + 15 * u, oy + 3 * u);
+                p.arcTo(new RectF(ox + 14 * u, oy + 3 * u, ox + 16 * u, oy + 5 * u), -90, 90);
+                p.lineTo(ox + 16 * u, oy + 6 * u);
+                p.moveTo(ox + 19 * u, oy + 6 * u);
+                p.lineTo(ox + 19 * u, oy + 20 * u);
+                p.arcTo(new RectF(ox + 15 * u, oy + 16 * u, ox + 19 * u, oy + 20 * u), 0, 90);
+                p.lineTo(ox + 7 * u, oy + 20 * u);
+                p.arcTo(new RectF(ox + 5 * u, oy + 16 * u, ox + 9 * u, oy + 20 * u), 90, 90);
+                p.lineTo(ox + 5 * u, oy + 6 * u);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("copy")) {
+                canvas.drawRoundRect(new RectF(ox + 9 * u, oy + 9 * u, ox + 21 * u, oy + 21 * u), 2 * u, 2 * u, paint);
+                Path p = new Path();
+                p.moveTo(ox + 5 * u, oy + 15 * u);
+                p.lineTo(ox + 4 * u, oy + 15 * u);
+                p.arcTo(new RectF(ox + 2 * u, oy + 11 * u, ox + 6 * u, oy + 15 * u), 90, 90);
+                p.lineTo(ox + 2 * u, oy + 4 * u);
+                p.arcTo(new RectF(ox + 2 * u, oy + 2 * u, ox + 6 * u, oy + 6 * u), 180, 90);
+                p.lineTo(ox + 13 * u, oy + 2 * u);
+                p.arcTo(new RectF(ox + 11 * u, oy + 2 * u, ox + 15 * u, oy + 6 * u), -90, 90);
+                p.lineTo(ox + 15 * u, oy + 5 * u);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("clip")) {
+                canvas.drawRoundRect(new RectF(ox + 8 * u, oy + 2 * u, ox + 16 * u, oy + 6 * u), 1 * u, 1 * u, paint);
+                Path p = new Path();
+                p.moveTo(ox + 16 * u, oy + 4 * u);
+                p.lineTo(ox + 18 * u, oy + 4 * u);
+                p.arcTo(new RectF(ox + 16 * u, oy + 4 * u, ox + 20 * u, oy + 8 * u), -90, 90);
+                p.lineTo(ox + 20 * u, oy + 20 * u);
+                p.arcTo(new RectF(ox + 16 * u, oy + 18 * u, ox + 20 * u, oy + 22 * u), 0, 90);
+                p.lineTo(ox + 6 * u, oy + 22 * u);
+                p.arcTo(new RectF(ox + 4 * u, oy + 18 * u, ox + 8 * u, oy + 22 * u), 90, 90);
+                p.lineTo(ox + 4 * u, oy + 6 * u);
+                p.arcTo(new RectF(ox + 4 * u, oy + 4 * u, ox + 8 * u, oy + 8 * u), 180, 90);
+                p.lineTo(ox + 8 * u, oy + 4 * u);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("code")) {
+                Path p = new Path();
+                p.moveTo(ox + 8 * u, oy + 6 * u);
+                p.lineTo(ox + 2 * u, oy + 12 * u);
+                p.lineTo(ox + 8 * u, oy + 18 * u);
+                p.moveTo(ox + 16 * u, oy + 6 * u);
+                p.lineTo(ox + 22 * u, oy + 12 * u);
+                p.lineTo(ox + 16 * u, oy + 18 * u);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("wrap")) {
+                Path p = new Path();
+                p.moveTo(ox + 3 * u, oy + 6 * u);
+                p.lineTo(ox + 21 * u, oy + 6 * u);
+                p.moveTo(ox + 3 * u, oy + 12 * u);
+                p.lineTo(ox + 16 * u, oy + 12 * u);
+                p.arcTo(new RectF(ox + 13 * u, oy + 12 * u, ox + 19 * u, oy + 18 * u), -90, 180);
+                p.lineTo(ox + 11 * u, oy + 18 * u);
+                p.moveTo(ox + 14 * u, oy + 15 * u);
+                p.lineTo(ox + 11 * u, oy + 18 * u);
+                p.lineTo(ox + 14 * u, oy + 21 * u);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("sun")) {
+                canvas.drawCircle(cx, cy, 4 * u, paint);
+                float[][] rays = {{12,2,12,4},{12,20,12,22},{4.9f,4.9f,6.3f,6.3f},{17.7f,17.7f,19.1f,19.1f},
+                    {2,12,4,12},{20,12,22,12},{4.9f,19.1f,6.3f,17.7f},{17.7f,6.3f,19.1f,4.9f}};
+                for (float[] r : rays) canvas.drawLine(ox + r[0] * u, oy + r[1] * u, ox + r[2] * u, oy + r[3] * u, paint);
+            } else if (kind.equals("moon")) {
+                Path p = new Path();
+                p.arcTo(new RectF(ox + 3 * u, oy + 3 * u, ox + 21 * u, oy + 21 * u), -32, 285);
+                p.arcTo(new RectF(ox + 4.2f * u, oy + 3 * u, ox + 18.2f * u, oy + 17 * u), 55, -235);
+                p.close();
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("undo") || kind.equals("redo")) {
+                boolean flip = kind.equals("redo");
+                RectF r = new RectF(ox + 5 * u, oy + 6 * u, ox + 19 * u, oy + 20 * u);
+                if (flip) canvas.drawArc(r, -35, 250, false, paint);
+                else canvas.drawArc(r, 215, -250, false, paint);
+                Path p = new Path();
+                if (flip) {
+                    p.moveTo(ox + 19 * u, oy + 4 * u);
+                    p.lineTo(ox + 19 * u, oy + 10 * u);
+                    p.lineTo(ox + 13 * u, oy + 10 * u);
+                } else {
+                    p.moveTo(ox + 5 * u, oy + 4 * u);
+                    p.lineTo(ox + 5 * u, oy + 10 * u);
+                    p.lineTo(ox + 11 * u, oy + 10 * u);
+                }
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("goto")) {
+                Path p = new Path();
+                p.moveTo(ox + 15 * u, oy + 10 * u);
+                p.lineTo(ox + 20 * u, oy + 15 * u);
+                p.lineTo(ox + 15 * u, oy + 20 * u);
+                p.moveTo(ox + 4 * u, oy + 4 * u);
+                p.lineTo(ox + 4 * u, oy + 11 * u);
+                p.arcTo(new RectF(ox + 4 * u, oy + 7 * u, ox + 12 * u, oy + 15 * u), 180, -90);
+                p.lineTo(ox + 20 * u, oy + 15 * u);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("list")) {
+                float[] ys = {6, 12, 18};
+                paint.setStyle(Paint.Style.FILL);
+                for (float y : ys) canvas.drawCircle(ox + 4 * u, oy + y * u, 1.3f * u, paint);
                 paint.setStyle(Paint.Style.STROKE);
-                canvas.drawLine(cx - 6 * u, cy, cx + 6 * u, cy, paint);
-                canvas.drawLine(cx, cy - 6 * u, cx, cy + 6 * u, paint);
+                for (float y : ys) canvas.drawLine(ox + 9 * u, oy + y * u, ox + 21 * u, oy + y * u, paint);
+            } else if (kind.equals("type")) {
+                Path p = new Path();
+                p.moveTo(ox + 4 * u, oy + 7 * u);
+                p.lineTo(ox + 4 * u, oy + 4 * u);
+                p.lineTo(ox + 20 * u, oy + 4 * u);
+                p.lineTo(ox + 20 * u, oy + 7 * u);
+                p.moveTo(ox + 12 * u, oy + 4 * u);
+                p.lineTo(ox + 12 * u, oy + 20 * u);
+                p.moveTo(ox + 9 * u, oy + 20 * u);
+                p.lineTo(ox + 15 * u, oy + 20 * u);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("history")) {
+                RectF r = new RectF(ox + 3 * u, oy + 3 * u, ox + 21 * u, oy + 21 * u);
+                canvas.drawArc(r, -60, 300, false, paint);
+                Path p = new Path();
+                p.moveTo(ox + 3 * u, oy + 3 * u);
+                p.lineTo(ox + 3 * u, oy + 9 * u);
+                p.lineTo(ox + 9 * u, oy + 9 * u);
+                p.moveTo(ox + 12 * u, oy + 8 * u);
+                p.lineTo(ox + 12 * u, oy + 12 * u);
+                p.lineTo(ox + 15 * u, oy + 14 * u);
+                canvas.drawPath(p, paint);
             }
         }
     }
@@ -266,6 +454,24 @@ public class MainActivity extends Activity {
         root.setFocusableInTouchMode(true);
         mainCol = new LinearLayout(this);
         mainCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout titleBar = new LinearLayout(this);
+        titleBar.setOrientation(LinearLayout.HORIZONTAL);
+        titleBar.setGravity(Gravity.CENTER_VERTICAL);
+        titleBar.setBackgroundColor(0xFF000000);
+        titleBar.setPadding(dp(14), dp(7), dp(14), dp(7));
+        TextView appTitle = new TextView(this);
+        appTitle.setText("Text Editor");
+        appTitle.setTextColor(0xFFFFFFFF);
+        appTitle.setTextSize(13);
+        appTitle.setTypeface(null, Typeface.BOLD);
+        TextView versionText = new TextView(this);
+        versionText.setText("1.24");
+        versionText.setTextColor(0xFF9AA3B2);
+        versionText.setTextSize(12);
+        versionText.setGravity(Gravity.END);
+        titleBar.addView(appTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        titleBar.addView(versionText);
+        mainCol.addView(titleBar, lp(-1, -2));
         topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -284,17 +490,11 @@ public class MainActivity extends Activity {
         previewBtn.setContentDescription("Preview");
         IconView menuBtn = new IconView("panelRight");
         menuBtn.setContentDescription("Open actions panel");
-        versionText = new TextView(this);
-        versionText.setText("1.24");
-        versionText.setTextSize(11);
-        versionText.setSingleLine(true);
-        versionText.setPadding(dp(2), 0, dp(6), 0);
         topBar.addView(drawerBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(titleText, new LinearLayout.LayoutParams(0, -2, 1f));
         topBar.addView(searchBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(previewBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        topBar.addView(versionText, new LinearLayout.LayoutParams(-2, -2));
         mainCol.addView(topBar, lp(-1, -2));
         tabScroll = new HorizontalScrollView(this);
         tabScroll.setHorizontalScrollBarEnabled(false);
@@ -936,12 +1136,12 @@ public class MainActivity extends Activity {
     private void applyTheme() {
         if (dark) {
             cBg = 0xFF0F1116; cSurface = 0xFF161922; cSurface2 = 0xFF1C202B; cBorder = 0xFF272C38;
-            cText = 0xFFE7E9F0; cMuted = 0xFF8F97AB; cAccent = 0xFF63B3A6; cAccentInk = 0xFF071512;
+            cText = 0xFFE7E9F0; cMuted = 0xFF8F97AB; cAccent = 0xFF008B8B; cAccentInk = 0xFFFFFFFF;
             cAmber = 0xFFE2C08D; cRed = 0xFFF47067; cKw = 0xFFC792EA; cStr = 0xFFC3E88D; cCom = 0xFF697098; cNum = 0xFFF78C6C; cTag = 0xFF7DD3C8;
         } else {
             cBg = 0xFFF4F6F9; cSurface = 0xFFFFFFFF; cSurface2 = 0xFFECEFF4; cBorder = 0xFFD7DCE6;
-            cText = 0xFF171A21; cMuted = 0xFF667085; cAccent = 0xFF0E7C6B; cAccentInk = 0xFFFFFFFF;
-            cAmber = 0xFFB7791F; cRed = 0xFFD92D20; cKw = 0xFF7C3AED; cStr = 0xFF15803D; cCom = 0xFF94A3B8; cNum = 0xFFEA580C; cTag = 0xFF0E7C6B;
+            cText = 0xFF171A21; cMuted = 0xFF667085; cAccent = 0xFF008B8B; cAccentInk = 0xFFFFFFFF;
+            cAmber = 0xFFB7791F; cRed = 0xFFD92D20; cKw = 0xFF7C3AED; cStr = 0xFF15803D; cCom = 0xFF94A3B8; cNum = 0xFFEA580C; cTag = 0xFF008B8B;
         }
         root.setBackgroundColor(cBg);
         mainCol.setBackgroundColor(cBg);
@@ -967,7 +1167,6 @@ public class MainActivity extends Activity {
             editor.setTextCursorDrawable(cursor);
         }
         titleText.setTextColor(cText);
-        versionText.setTextColor(cMuted);
         previewTitle.setTextColor(cText);
         previewNoticeText.setTextColor(cText);
         posText.setTextColor(cMuted);
@@ -982,6 +1181,8 @@ public class MainActivity extends Activity {
             if (iv == previewBtn) iv.color = cAccent;
             else if (iv == searchBtn) iv.color = findOpen ? cAccent : cText;
             else if (iv == closePreviewBtn) iv.color = cAccentInk;
+            else if ("danger".equals(iv.getTag())) iv.color = cRed;
+            else if ("muted".equals(iv.getTag())) iv.color = cMuted;
             else iv.color = cText;
             iv.invalidate();
         }
@@ -999,11 +1200,12 @@ public class MainActivity extends Activity {
         recolorTree(rightPane);
         recolorTree(previewBox);
         recolorTree(findBar);
-        getWindow().setStatusBarColor(cSurface);
+        getWindow().setStatusBarColor(0xFF000000);
         getWindow().setNavigationBarColor(cSurface);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
-        if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        else flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
         editor.invalidate();
     }
@@ -1012,17 +1214,18 @@ public class MainActivity extends Activity {
         if (v instanceof TextView && !(v instanceof Button)) {
             Object tag = v.getTag();
             if ("dot".equals(tag)) ((TextView) v).setTextColor(active != null && active.dirty ? cAmber : cMuted);
+            else if ("danger".equals(tag)) ((TextView) v).setTextColor(cRed);
             else ((TextView) v).setTextColor("muted".equals(tag) ? cMuted : cText);
         }
         if (v instanceof Button) {
             Button b = (Button) v;
-            if ("danger".equals(b.getTag())) b.setTextColor(cRed);
-            else if ("muted".equals(b.getTag())) b.setTextColor(cMuted);
-            else if ("accentBtn".equals(b.getTag())) {
+            if ("accentBtn".equals(b.getTag())) {
                 b.setTextColor(cAccentInk);
                 b.setBackground(round(cAccent, cAccent, 10));
-            } else b.setTextColor(cText);
-            if ("small".equals(b.getTag())) b.setBackground(round(cSurface2, cBorder, 10));
+            } else {
+                b.setTextColor(cText);
+                b.setBackground(round(cSurface2, cBorder, 10));
+            }
         }
         if ("surface".equals(v.getTag())) v.setBackgroundColor(cSurface);
         if ("surface2".equals(v.getTag())) v.setBackgroundColor(cSurface2);
@@ -1109,11 +1312,10 @@ public class MainActivity extends Activity {
         paneScroll(drawer, inner);
         addActiveHeader(inner);
         inner.addView(sectionLabel("FILE"));
-        Button newBtn = paneRow("New file");
-        Button openBtn = paneRow("Open file");
-        Button saveBtn = paneRow("Save");
-        if (active == null || !active.dirty) saveBtn.setTag("muted");
-        Button saveAsBtn = paneRow("Save as");
+        View newBtn = paneRow("New file", "plus");
+        View openBtn = paneRow("Open file", "folder");
+        View saveBtn = paneRow("Save", "save", active == null || !active.dirty ? "muted" : null);
+        View saveAsBtn = paneRow("Save as", "saveAs");
         inner.addView(newBtn);
         inner.addView(openBtn);
         inner.addView(saveBtn);
@@ -1136,13 +1338,12 @@ public class MainActivity extends Activity {
             recentsBox.addView(empty);
         }
         for (final String[] r : recents) {
-            Button b = paneRow(r[1]);
+            View b = paneRow(r[1], "file");
             b.setOnClickListener(v -> { closePanes(); openUri(Uri.parse(r[0])); });
             recentsBox.addView(b);
         }
         if (!recents.isEmpty()) {
-            Button clearHist = paneRow("Clear history");
-            clearHist.setTag("danger");
+            View clearHist = paneRow("Clear history", "history", "danger");
             clearHist.setOnClickListener(v -> {
                 new AlertDialog.Builder(this)
                     .setTitle("Clear history")
@@ -1160,23 +1361,14 @@ public class MainActivity extends Activity {
         settingsBox = new LinearLayout(this);
         settingsBox.setOrientation(LinearLayout.VERTICAL);
         inner.addView(settingsBox);
-        String themeName = themeMode == 0 ? "System" : themeMode == 1 ? "Day" : "Night";
-        settingsBox.addView(settingRow("Theme", themeName, () -> {
-            themeMode = (themeMode + 1) % 3;
-            prefs.edit().putInt("themeMode", themeMode).apply();
-            dark = resolveDark();
-            applyTheme();
-            renderTabs();
-            scheduleHighlight();
-            buildDrawer();
-        }));
-        settingsBox.addView(settingRow("Word wrap", wrap ? "On" : "Off", () -> {
+        addThemeSlider(settingsBox);
+        settingsBox.addView(settingRow("Word wrap", wrap ? "On" : "Off", "wrap", () -> {
             wrap = !wrap;
             prefs.edit().putBoolean("wrap", wrap).apply();
             updateEditorWidth();
             buildDrawer();
         }));
-        settingsBox.addView(settingRow("Line numbers", showLines ? "On" : "Off", () -> {
+        settingsBox.addView(settingRow("Line numbers", showLines ? "On" : "Off", "list", () -> {
             showLines = !showLines;
             prefs.edit().putBoolean("lines", showLines).apply();
             applyEditorPadding();
@@ -1184,7 +1376,7 @@ public class MainActivity extends Activity {
             editor.invalidate();
             buildDrawer();
         }));
-        settingsBox.addView(settingRow("Syntax colors", highlight ? "On" : "Off", () -> {
+        settingsBox.addView(settingRow("Syntax colors", highlight ? "On" : "Off", "code", () -> {
             highlight = !highlight;
             prefs.edit().putBoolean("highlight", highlight).apply();
             scheduleHighlight();
@@ -1194,24 +1386,24 @@ public class MainActivity extends Activity {
         fontRow.setOrientation(LinearLayout.HORIZONTAL);
         fontRow.setGravity(Gravity.CENTER_VERTICAL);
         fontRow.setPadding(0, dp(11), 0, dp(2));
+        IconView fontIcon = new IconView("type");
+        fontIcon.setTag("muted");
+        fontIcon.color = cMuted;
+        fontIcon.setClickable(false);
         TextView fontLabel = new TextView(this);
         fontLabel.setText("Font size");
         fontLabel.setTextSize(14);
+        fontLabel.setPadding(dp(10), 0, 0, 0);
         final TextView fontValue = new TextView(this);
         fontValue.setText(fontSize + "sp");
         fontValue.setTextSize(14);
         fontValue.setTag("muted");
         fontValue.setGravity(Gravity.END);
+        fontRow.addView(fontIcon, new LinearLayout.LayoutParams(dp(24), dp(24)));
         fontRow.addView(fontLabel, new LinearLayout.LayoutParams(0, -2, 1f));
         fontRow.addView(fontValue);
         settingsBox.addView(fontRow);
-        SeekBar fontSlider = new SeekBar(this);
-        fontSlider.setMax(11);
-        fontSlider.setProgress(fontSize - 11);
-        fontSlider.setThumbOffset(0);
-        fontSlider.setPadding(dp(14), dp(4), dp(14), dp(8));
-        fontSlider.getProgressDrawable().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
-        if (fontSlider.getThumb() != null) fontSlider.getThumb().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
+        SeekBar fontSlider = makeSlider(11, fontSize - 11);
         fontSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
                 fontSize = progress + 11;
@@ -1228,14 +1420,84 @@ public class MainActivity extends Activity {
         recolorTree(drawer);
     }
 
+    private SeekBar makeSlider(int max, int progress) {
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(max);
+        sb.setProgress(progress);
+        sb.setThumbOffset(0);
+        sb.setPadding(dp(14), dp(4), dp(14), dp(8));
+        sb.getProgressDrawable().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
+        if (sb.getThumb() != null) sb.getThumb().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
+        return sb;
+    }
+
+    private void addThemeSlider(LinearLayout box) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(11), 0, dp(2));
+        IconView icon = new IconView(themeMode == 1 ? "sun" : "moon");
+        icon.setTag("muted");
+        icon.color = cMuted;
+        icon.setClickable(false);
+        TextView label = new TextView(this);
+        label.setText("Theme");
+        label.setTextSize(14);
+        label.setPadding(dp(10), 0, 0, 0);
+        final TextView value = new TextView(this);
+        value.setText(themeName());
+        value.setTextSize(14);
+        value.setTag("muted");
+        value.setGravity(Gravity.END);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(value);
+        box.addView(row);
+        SeekBar slider = makeSlider(2, themeMode);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser || progress == themeMode) return;
+                themeMode = progress;
+                prefs.edit().putInt("themeMode", themeMode).apply();
+                dark = resolveDark();
+                applyTheme();
+                renderTabs();
+                scheduleHighlight();
+                value.setText(themeName());
+            }
+            public void onStartTrackingTouch(SeekBar sb) {}
+            public void onStopTrackingTouch(SeekBar sb) { buildDrawer(); }
+        });
+        box.addView(slider);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.HORIZONTAL);
+        labels.setPadding(dp(4), 0, dp(4), dp(6));
+        String[] names = {"System", "Day", "Night"};
+        int[] gravities = {Gravity.START, Gravity.CENTER, Gravity.END};
+        for (int i = 0; i < 3; i++) {
+            TextView t = new TextView(this);
+            t.setText(names[i]);
+            t.setTextSize(12);
+            t.setTag(themeMode == i ? null : "muted");
+            if (themeMode == i) t.setTypeface(null, Typeface.BOLD);
+            t.setGravity(gravities[i]);
+            labels.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        box.addView(labels);
+    }
+
+    private String themeName() {
+        return themeMode == 0 ? "System" : themeMode == 1 ? "Day" : "Night";
+    }
+
     private void buildRightPane() {
         LinearLayout inner = new LinearLayout(this);
         paneScroll(rightPane, inner);
         addActiveHeader(inner);
         inner.addView(sectionLabel("EDIT"));
-        Button undoBtn = paneRow("Undo");
-        Button redoBtn = paneRow("Redo");
-        Button gotoBtn = paneRow("Go to line");
+        View undoBtn = paneRow("Undo", "undo");
+        View redoBtn = paneRow("Redo", "redo");
+        View gotoBtn = paneRow("Go to line", "goto");
         inner.addView(undoBtn);
         inner.addView(redoBtn);
         inner.addView(gotoBtn);
@@ -1243,12 +1505,10 @@ public class MainActivity extends Activity {
         redoBtn.setOnClickListener(v -> { closePanes(); editor.onTextContextMenuItem(android.R.id.redo); });
         gotoBtn.setOnClickListener(v -> { closePanes(); goToLine(); });
         inner.addView(sectionLabel("FILE"));
-        Button dupBtn = paneRow("Duplicate");
-        Button copyBtn = paneRow("Copy all");
-        Button clearBtn = paneRow("Clear");
-        clearBtn.setTag("danger");
-        Button closeBtn = paneRow("Close file");
-        closeBtn.setTag("danger");
+        View dupBtn = paneRow("Duplicate", "copy");
+        View copyBtn = paneRow("Copy all", "clip");
+        View clearBtn = paneRow("Clear", "trash", "danger");
+        View closeBtn = paneRow("Close file", "close", "danger");
         inner.addView(dupBtn);
         inner.addView(copyBtn);
         inner.addView(clearBtn);
@@ -1260,19 +1520,25 @@ public class MainActivity extends Activity {
         recolorTree(rightPane);
     }
 
-    private View settingRow(String label, String value, Runnable action) {
+    private View settingRow(String label, String value, String iconKind, Runnable action) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(11), 0, dp(11));
+        IconView icon = new IconView(iconKind);
+        icon.setTag("muted");
+        icon.color = cMuted;
+        icon.setClickable(false);
         TextView l = new TextView(this);
         l.setText(label);
         l.setTextSize(14);
+        l.setPadding(dp(10), 0, 0, 0);
         TextView v = new TextView(this);
         v.setText(value);
         v.setTextSize(14);
         v.setTag("muted");
         v.setGravity(Gravity.END);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
         row.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(v);
         row.setOnClickListener(x -> action.run());
@@ -1838,20 +2104,29 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private Button paneRow(String text) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextSize(15);
-        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        b.setPadding(0, dp(12), 0, dp(12));
-        b.setMinWidth(0); b.setMinimumWidth(0);
-        b.setElevation(0);
-        b.setStateListAnimator(null);
-        b.setBackgroundColor(0);
-        b.setSingleLine(true);
-        b.setEllipsize(TextUtils.TruncateAt.END);
-        return b;
+    private View paneRow(String text, String iconKind) {
+        return paneRow(text, iconKind, null);
+    }
+
+    private View paneRow(String text, String iconKind, String state) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(11), 0, dp(11));
+        IconView icon = new IconView(iconKind);
+        icon.setTag("danger".equals(state) ? "danger" : "muted");
+        icon.color = "danger".equals(state) ? cRed : cMuted;
+        icon.setClickable(false);
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextSize(15);
+        label.setTag(state);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setPadding(dp(10), 0, 0, 0);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+        return row;
     }
 
     private TextView sectionLabel(String text) {
