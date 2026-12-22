@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     private HorizontalScrollView tabScroll, hScroll;
     private ScrollView vScroll;
     private View scrim, tabDivider, statusDivider, findDivider;
-    private TextView titleText, posText, statsText, findCount;
+    private TextView titleText, versionText, posText, statsText, findCount;
     private EditorView editor;
     private EditText findInput, replaceInput;
     private WebView preview;
@@ -105,12 +105,12 @@ public class MainActivity extends Activity {
             } else if (kind.equals("reload")) {
                 paint.setStyle(Paint.Style.STROKE);
                 RectF r = new RectF(cx - 7.5f * u, cy - 7.5f * u, cx + 7.5f * u, cy + 7.5f * u);
-                canvas.drawArc(r, -35, 305, false, paint);
+                canvas.drawArc(r, -30, 300, false, paint);
                 paint.setStyle(Paint.Style.FILL);
                 Path p = new Path();
-                p.moveTo(cx + 4.8f * u, cy - 7.5f * u);
-                p.lineTo(cx - 0.6f * u, cy - 10.2f * u);
-                p.lineTo(cx - 0.6f * u, cy - 4.8f * u);
+                p.moveTo(cx + 6.2f * u, cy - 7.8f * u);
+                p.lineTo(cx - 1.9f * u, cy - 11.1f * u);
+                p.lineTo(cx - 1.3f * u, cy - 4.1f * u);
                 p.close();
                 canvas.drawPath(p, paint);
             } else if (kind.equals("close")) {
@@ -284,11 +284,17 @@ public class MainActivity extends Activity {
         previewBtn.setContentDescription("Preview");
         IconView menuBtn = new IconView("panelRight");
         menuBtn.setContentDescription("Open actions panel");
+        versionText = new TextView(this);
+        versionText.setText("1.24");
+        versionText.setTextSize(11);
+        versionText.setSingleLine(true);
+        versionText.setPadding(dp(2), 0, dp(6), 0);
         topBar.addView(drawerBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(titleText, new LinearLayout.LayoutParams(0, -2, 1f));
         topBar.addView(searchBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(previewBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(versionText, new LinearLayout.LayoutParams(-2, -2));
         mainCol.addView(topBar, lp(-1, -2));
         tabScroll = new HorizontalScrollView(this);
         tabScroll.setHorizontalScrollBarEnabled(false);
@@ -893,7 +899,7 @@ public class MainActivity extends Activity {
         spanIn(e, t, from, to, "(?m)^\\s*#[a-zA-Z]+[^\\n]*", cTag);
         spanIn(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", cStr);
         spanIn(e, t, from, to, "@[a-zA-Z_]\\w*", cTag);
-        spanIn(e, t, from, to, "\\b(public|private|protected|static|final|void|int|long|double|float|boolean|bool|char|byte|short|class|interface|enum|extends|implements|new|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|throws|import|package|namespace|using|struct|union|typedef|const|unsigned|signed|virtual|override|abstract|fun|val|var|object|companion|when|is|in|as|this|super|null|true|false|String|var|async|await|internal|sealed|data|init|sizeof|auto|template|typename|nullptr|foreach|delegate|event|get|set)\\b", cKw);
+        spanIn(e, t, from, to, "\\b(public|private|protected|static|final|void|int|long|double|float|boolean|bool|char|byte|short|class|interface|enum|extends|implements|new|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|throws|import|package|namespace|using|struct|union|typedef|const|unsigned|signed|virtual|override|abstract|fun|val|var|object|companion|when|is|in|as|this|super|null|true|false|String|async|await|internal|sealed|data|init|sizeof|auto|template|typename|nullptr|foreach|delegate|event|get|set)\\b", cKw);
         spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?[fFlLuU]*\\b", cNum);
     }
 
@@ -930,12 +936,12 @@ public class MainActivity extends Activity {
     private void applyTheme() {
         if (dark) {
             cBg = 0xFF0F1116; cSurface = 0xFF161922; cSurface2 = 0xFF1C202B; cBorder = 0xFF272C38;
-            cText = 0xFFE7E9F0; cMuted = 0xFF8F97AB; cAccent = 0xFF4C8DFF; cAccentInk = 0xFF0A1220;
-            cAmber = 0xFFE2C08D; cRed = 0xFFF47067; cKw = 0xFFC792EA; cStr = 0xFFC3E88D; cCom = 0xFF697098; cNum = 0xFFF78C6C; cTag = 0xFF82AAFF;
+            cText = 0xFFE7E9F0; cMuted = 0xFF8F97AB; cAccent = 0xFF63B3A6; cAccentInk = 0xFF071512;
+            cAmber = 0xFFE2C08D; cRed = 0xFFF47067; cKw = 0xFFC792EA; cStr = 0xFFC3E88D; cCom = 0xFF697098; cNum = 0xFFF78C6C; cTag = 0xFF7DD3C8;
         } else {
             cBg = 0xFFF4F6F9; cSurface = 0xFFFFFFFF; cSurface2 = 0xFFECEFF4; cBorder = 0xFFD7DCE6;
-            cText = 0xFF171A21; cMuted = 0xFF667085; cAccent = 0xFF2563EB; cAccentInk = 0xFFFFFFFF;
-            cAmber = 0xFFB7791F; cRed = 0xFFD92D20; cKw = 0xFF7C3AED; cStr = 0xFF15803D; cCom = 0xFF94A3B8; cNum = 0xFFEA580C; cTag = 0xFF2563EB;
+            cText = 0xFF171A21; cMuted = 0xFF667085; cAccent = 0xFF0E7C6B; cAccentInk = 0xFFFFFFFF;
+            cAmber = 0xFFB7791F; cRed = 0xFFD92D20; cKw = 0xFF7C3AED; cStr = 0xFF15803D; cCom = 0xFF94A3B8; cNum = 0xFFEA580C; cTag = 0xFF0E7C6B;
         }
         root.setBackgroundColor(cBg);
         mainCol.setBackgroundColor(cBg);
@@ -961,6 +967,7 @@ public class MainActivity extends Activity {
             editor.setTextCursorDrawable(cursor);
         }
         titleText.setTextColor(cText);
+        versionText.setTextColor(cMuted);
         previewTitle.setTextColor(cText);
         previewNoticeText.setTextColor(cText);
         posText.setTextColor(cMuted);
@@ -1798,7 +1805,7 @@ public class MainActivity extends Activity {
         if (low.startsWith("<?php")) return "php";
         if (low.startsWith("<?xml")) return "xml";
         if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
-        if (low.startsWith("#!/") && (low.contains("python"))) return "py";
+        if (low.startsWith("#!/") && low.contains("python")) return "py";
         if (low.startsWith("#!/") && (low.contains("bash") || low.contains("/sh") || low.contains("zsh"))) return "sh";
         if (head.startsWith("{") || head.startsWith("[")) {
             try { new JSONObject(content); return "json"; } catch (Exception e) {}
@@ -1822,6 +1829,8 @@ public class MainActivity extends Activity {
         b.setPadding(dp(4), 0, dp(4), 0);
         b.setMinWidth(0); b.setMinimumWidth(0);
         b.setMinHeight(dp(42)); b.setMinimumHeight(dp(42));
+        b.setElevation(0);
+        b.setStateListAnimator(null);
         b.setTag("small");
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(42));
         p.setMargins(dp(2), 0, dp(2), 0);
@@ -1837,6 +1846,8 @@ public class MainActivity extends Activity {
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.setPadding(0, dp(12), 0, dp(12));
         b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setElevation(0);
+        b.setStateListAnimator(null);
         b.setBackgroundColor(0);
         b.setSingleLine(true);
         b.setEllipsize(TextUtils.TruncateAt.END);
