@@ -33,7 +33,9 @@ jobs:
           ls -la src/ 2>/dev/null || echo "src/ not found"
 
       - name: Build APK
-        run: java build.java
+        run: |
+          java build.java 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
