@@ -48,7 +48,7 @@ jobs:
             --version-code 2 --version-name "2.0"
 
           javac -nowarn -source 8 -target 8 \
-            -bootclasspath "$AJAR" -cp "$AJAR:libs/commonmark.jar" \
+            -cp "$AJAR:libs/commonmark.jar" \
             -d "$OUT/classes" \
             src/MainActivity.java
 
