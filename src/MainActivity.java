@@ -3,6 +3,7 @@ package com.butterflugel.pocketpad;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
@@ -19,53 +20,91 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.*;
-import org.commonmark.node.Node;
-import org.commonmark.parser.Parser;
-import org.commonmark.renderer.html.HtmlRenderer;
 import org.json.*;
 
 public class MainActivity extends Activity {
     private static final int REQ_OPEN = 1;
     private static final int REQ_SAVE = 2;
     private static final int MAX_FILE = 5 * 1024 * 1024;
-    private int cBg, cSurface, cSurface2, cBorder, cText, cMuted, cAccent, cAccentInk, cAmber, cKw, cStr, cCom, cNum, cTag;
-    private boolean dark, previewOpen, findOpen, wrapDefault = true, loading, highlighting;
-    private LinearLayout root, tabStrip, actionBar, findBar, statusBar;
-    private HorizontalScrollView tabScroll;
-    private FrameLayout content;
-    private LinearLayout editorRow;
-    private TextView lineNums, posText, statsText, wrapFoot, findCount;
-    private EditText editor, findInput, replaceInput;
+    private int cBg, cSurface, cSurface2, cBorder, cText, cMuted, cAccent, cAccentInk, cAmber, cRed, cKw, cStr, cCom, cNum, cTag;
+    private boolean dark, previewOpen, findOpen, loading, highlighting;
+    private boolean wrap = true, showLines = true, highlight = true;
+    private int themeMode, fontSize = 14;
+    private FrameLayout root;
+    private LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, recentsBox, settingsBox;
+    private HorizontalScrollView tabScroll, hScroll;
+    private ScrollView vScroll;
+    private View scrim;
+    private TextView titleText, posText, statsText, findCount;
+    private EditorView editor;
+    private EditText findInput, replaceInput;
     private WebView preview;
-    private Button themeBtn, previewBtn;
-    private final List<Button> allBtns = new ArrayList<Button>();
+    private LinearLayout previewBox;
+    private TextView previewTitle;
+    private Button previewBtn;
+    private final List<Button> iconBtns = new ArrayList<Button>();
     private final List<Doc> docs = new ArrayList<Doc>();
     private Doc active;
     private int nextId = 1, matchIndex = -1;
     private final List<Integer> matches = new ArrayList<Integer>();
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private Runnable highlightTask, saveTask;
+    private Runnable highlightTask, saveTask, widthTask;
 
     static class Doc {
-        int id; String name, content, format; boolean dirty, wrap;
-        int selStart, selEnd, scrollTop; Uri uri;
-        Doc(int id, String name, String content, boolean dirty, String format) {
+        int id; String name, content, type; boolean dirty;
+        int selStart, selEnd, scrollY; Uri uri;
+        Doc(int id, String name, String content, boolean dirty, String type) {
             this.id = id; this.name = name; this.content = content;
-            this.dirty = dirty; this.format = format; this.wrap = true;
+            this.dirty = dirty; this.type = type;
+        }
+    }
+
+    class EditorView extends EditText {
+        private final Paint gutterPaint = new Paint();
+        private final Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        EditorView(Context c) { super(c); }
+        protected void onDraw(Canvas canvas) {
+            if (showLines && getLayout() != null) {
+                int gw = dp(46);
+                gutterPaint.setColor(cSurface);
+                Rect clip = canvas.getClipBounds();
+                canvas.drawRect(clip.left, clip.top, gw, clip.bottom, gutterPaint);
+                gutterPaint.setColor(cBorder);
+                canvas.drawRect(gw - 1, clip.top, gw, clip.bottom, gutterPaint);
+                numPaint.setColor(cMuted);
+                numPaint.setTextSize(getTextSize() * 0.82f);
+                numPaint.setTypeface(Typeface.MONOSPACE);
+                numPaint.setTextAlign(Paint.Align.RIGHT);
+                Layout layout = getLayout();
+                int first = Math.max(0, layout.getLineForVertical(clip.top - getTotalPaddingTop()));
+                int last = Math.min(layout.getLineCount() - 1, layout.getLineForVertical(clip.bottom - getTotalPaddingTop()));
+                int lineNo = 0;
+                for (int i = 0; i <= last; i++) {
+                    if (i == 0 || getText().charAt(layout.getLineStart(i) - 1) == '\n') lineNo++;
+                    if (i >= first && (i == 0 || getText().charAt(layout.getLineStart(i) - 1) == '\n')) {
+                        float y = layout.getLineBaseline(i) + getTotalPaddingTop();
+                        canvas.drawText(String.valueOf(lineNo), gw - dp(8), y, numPaint);
+                    }
+                }
+            }
+            super.onDraw(canvas);
         }
     }
 
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        prefs = getSharedPreferences("pocketpad", MODE_PRIVATE);
-        dark = prefs.getBoolean("dark", false);
-        wrapDefault = prefs.getBoolean("wrap", true);
+        prefs = getSharedPreferences("texteditor", MODE_PRIVATE);
+        themeMode = prefs.getInt("themeMode", 0);
+        wrap = prefs.getBoolean("wrap", true);
+        showLines = prefs.getBoolean("lines", true);
+        highlight = prefs.getBoolean("highlight", true);
+        fontSize = prefs.getInt("font", 14);
+        dark = resolveDark();
         buildUi();
         applyTheme();
-        if (!restoreSession()) addDoc(newDoc("untitled.txt", "", false, "txt"));
+        if (!restoreSession()) addDoc(newDoc("untitled.txt", "", false));
         handleIntent(getIntent());
-        editor.requestFocus();
     }
 
     protected void onNewIntent(Intent i) {
@@ -80,10 +119,28 @@ public class MainActivity extends Activity {
         saveSession();
     }
 
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (themeMode == 0) {
+            dark = resolveDark();
+            applyTheme();
+            renderTabs();
+            scheduleHighlight();
+        }
+    }
+
     public void onBackPressed() {
         if (previewOpen) { closePreview(); return; }
+        if (drawer.getVisibility() == View.VISIBLE) { closeDrawer(); return; }
         if (findOpen) { closeFind(); return; }
         super.onBackPressed();
+    }
+
+    private boolean resolveDark() {
+        if (themeMode == 1) return false;
+        if (themeMode == 2) return true;
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return night == Configuration.UI_MODE_NIGHT_YES;
     }
 
     private void handleIntent(Intent i) {
@@ -93,39 +150,43 @@ public class MainActivity extends Activity {
             if (i.getData() != null) openUri(i.getData());
         } else if (Intent.ACTION_SEND.equals(a)) {
             String t = i.getStringExtra(Intent.EXTRA_TEXT);
-            if (t != null) addDoc(newDoc(uniqueName("shared", "txt"), t, true, "txt"));
+            if (t != null) addDoc(newDoc(uniqueName("shared", "txt"), t, true));
         }
     }
 
     private void buildUi() {
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        root = new FrameLayout(this);
+        mainCol = new LinearLayout(this);
+        mainCol.setOrientation(LinearLayout.VERTICAL);
+        topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        Button drawerBtn = iconBtn("☰");
+        titleText = new TextView(this);
+        titleText.setTextSize(16);
+        titleText.setTypeface(null, Typeface.BOLD);
+        titleText.setSingleLine(true);
+        titleText.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        titleText.setPadding(dp(6), 0, dp(6), 0);
+        Button searchBtn = iconBtn("⌕");
+        previewBtn = iconBtn("▶");
+        Button saveBtn = iconBtn("⭳");
+        Button menuBtn = iconBtn("⋮");
+        topBar.addView(drawerBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(titleText, new LinearLayout.LayoutParams(0, -2, 1f));
+        topBar.addView(searchBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(previewBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(saveBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        mainCol.addView(topBar, lp(-1, -2));
         tabScroll = new HorizontalScrollView(this);
         tabScroll.setHorizontalScrollBarEnabled(false);
         tabStrip = new LinearLayout(this);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
-        tabStrip.setPadding(dp(8), dp(8), dp(8), dp(2));
+        tabStrip.setPadding(dp(8), dp(6), dp(8), dp(0));
         tabScroll.addView(tabStrip, lp(-2, -2));
-        root.addView(tabScroll, lp(-1, -2));
-        actionBar = new LinearLayout(this);
-        actionBar.setOrientation(LinearLayout.HORIZONTAL);
-        actionBar.setPadding(dp(8), dp(6), dp(8), dp(6));
-        actionBar.setGravity(Gravity.CENTER_VERTICAL);
-        Button openBtn = makeBtn("Open");
-        Button saveBtn = makeBtn("Save");
-        Button undoBtn = makeBtn("↶");
-        Button redoBtn = makeBtn("↷");
-        previewBtn = makeBtn("Preview");
-        themeBtn = makeBtn("Night");
-        Button menuBtn = makeBtn("⋮");
-        actionBar.addView(openBtn, weight(1.1f));
-        actionBar.addView(saveBtn, weight(1.1f));
-        actionBar.addView(undoBtn, weight(0.7f));
-        actionBar.addView(redoBtn, weight(0.7f));
-        actionBar.addView(previewBtn, weight(1.5f));
-        actionBar.addView(themeBtn, weight(1f));
-        actionBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(42), dp(40)));
-        root.addView(actionBar, lp(-1, -2));
+        mainCol.addView(tabScroll, lp(-1, -2));
         findBar = new LinearLayout(this);
         findBar.setOrientation(LinearLayout.VERTICAL);
         findBar.setPadding(dp(8), dp(6), dp(8), dp(6));
@@ -135,9 +196,9 @@ public class MainActivity extends Activity {
         findCount = new TextView(this);
         findCount.setTextSize(12);
         findCount.setGravity(Gravity.CENTER);
-        Button prevM = makeBtn("↑"), nextM = makeBtn("↓"), closeF = makeBtn("×");
+        Button prevM = smallBtn("↑"), nextM = smallBtn("↓"), closeF = smallBtn("×");
         fr.addView(findInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
-        fr.addView(findCount, new LinearLayout.LayoutParams(dp(58), dp(40)));
+        fr.addView(findCount, new LinearLayout.LayoutParams(dp(56), dp(40)));
         fr.addView(prevM, new LinearLayout.LayoutParams(dp(42), dp(40)));
         fr.addView(nextM, new LinearLayout.LayoutParams(dp(42), dp(40)));
         fr.addView(closeF, new LinearLayout.LayoutParams(dp(42), dp(40)));
@@ -145,116 +206,161 @@ public class MainActivity extends Activity {
         LinearLayout rr = new LinearLayout(this);
         rr.setPadding(0, dp(5), 0, 0);
         replaceInput = makeInput("Replace with");
-        Button repBtn = makeBtn("Replace"), repAllBtn = makeBtn("All");
+        Button repBtn = smallBtn("Replace"), repAllBtn = smallBtn("All");
         rr.addView(replaceInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
         rr.addView(repBtn, new LinearLayout.LayoutParams(dp(86), dp(40)));
         rr.addView(repAllBtn, new LinearLayout.LayoutParams(dp(54), dp(40)));
         findBar.addView(rr);
-        root.addView(findBar, lp(-1, -2));
-        content = new FrameLayout(this);
-        editorRow = new LinearLayout(this);
-        editorRow.setOrientation(LinearLayout.HORIZONTAL);
-        lineNums = new TextView(this);
-        lineNums.setTypeface(Typeface.MONOSPACE);
-        lineNums.setTextSize(12);
-        lineNums.setGravity(Gravity.TOP | Gravity.END);
-        lineNums.setPadding(dp(8), dp(14), dp(8), dp(40));
-        lineNums.setLineSpacing(0, 1.25f);
-        editor = new EditText(this);
+        mainCol.addView(findBar, lp(-1, -2));
+        editor = new EditorView(this);
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editor.setTypeface(Typeface.MONOSPACE);
-        editor.setTextSize(14);
-        editor.setLineSpacing(0, 1.25f);
+        editor.setTextSize(fontSize);
+        editor.setLineSpacing(0, 1.3f);
         editor.setGravity(Gravity.TOP | Gravity.START);
-        editor.setPadding(dp(10), dp(14), dp(14), dp(40));
         editor.setBackgroundColor(0);
-        editorRow.addView(lineNums, new LinearLayout.LayoutParams(dp(48), -1));
-        editorRow.addView(editor, new LinearLayout.LayoutParams(0, -1, 1f));
+        editor.setHorizontallyScrolling(false);
+        applyEditorPadding();
+        vScroll = new ScrollView(this);
+        vScroll.setFillViewport(true);
+        vScroll.setVerticalScrollBarEnabled(true);
+        vScroll.setScrollbarFadingEnabled(false);
+        vScroll.addView(editor, new ScrollView.LayoutParams(-1, -2));
+        hScroll = new HorizontalScrollView(this);
+        hScroll.setFillViewport(true);
+        hScroll.setHorizontalScrollBarEnabled(true);
+        hScroll.setScrollbarFadingEnabled(false);
+        hScroll.addView(vScroll, new HorizontalScrollView.LayoutParams(-1, -1));
+        mainCol.addView(hScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        statusBar = new LinearLayout(this);
+        statusBar.setOrientation(LinearLayout.HORIZONTAL);
+        statusBar.setPadding(dp(12), dp(6), dp(12), dp(6));
+        posText = new TextView(this); posText.setTextSize(12);
+        statsText = new TextView(this); statsText.setTextSize(12);
+        statsText.setGravity(Gravity.END);
+        statusBar.addView(posText, new LinearLayout.LayoutParams(0, -2, 1f));
+        statusBar.addView(statsText);
+        mainCol.addView(statusBar, lp(-1, -2));
+        root.addView(mainCol, new FrameLayout.LayoutParams(-1, -1));
+        scrim = new View(this);
+        scrim.setBackgroundColor(0x66000000);
+        scrim.setVisibility(View.GONE);
+        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        drawer.setVisibility(View.GONE);
+        ScrollView drawerScroll = new ScrollView(this);
+        LinearLayout drawerInner = new LinearLayout(this);
+        drawerInner.setOrientation(LinearLayout.VERTICAL);
+        drawerInner.setPadding(dp(16), dp(20), dp(16), dp(20));
+        TextView appName = new TextView(this);
+        appName.setText("Text Editor");
+        appName.setTextSize(20);
+        appName.setTypeface(null, Typeface.BOLD);
+        appName.setTag("primary");
+        drawerInner.addView(appName);
+        Button newBtn = drawerBtn("＋   New document");
+        Button openBtn = drawerBtn("▤   Open file");
+        drawerInner.addView(newBtn);
+        drawerInner.addView(openBtn);
+        drawerInner.addView(sectionLabel("RECENT"));
+        recentsBox = new LinearLayout(this);
+        recentsBox.setOrientation(LinearLayout.VERTICAL);
+        drawerInner.addView(recentsBox);
+        drawerInner.addView(sectionLabel("SETTINGS"));
+        settingsBox = new LinearLayout(this);
+        settingsBox.setOrientation(LinearLayout.VERTICAL);
+        drawerInner.addView(settingsBox);
+        drawerScroll.addView(drawerInner);
+        drawer.addView(drawerScroll, new LinearLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(300), -1);
+        dlp.gravity = Gravity.START;
+        root.addView(drawer, dlp);
+        previewBox = new LinearLayout(this);
+        previewBox.setOrientation(LinearLayout.VERTICAL);
+        previewBox.setVisibility(View.GONE);
+        LinearLayout pBar = new LinearLayout(this);
+        pBar.setOrientation(LinearLayout.HORIZONTAL);
+        pBar.setGravity(Gravity.CENTER_VERTICAL);
+        pBar.setPadding(dp(12), dp(6), dp(6), dp(6));
+        pBar.setTag("surface");
+        previewTitle = new TextView(this);
+        previewTitle.setTextSize(14);
+        previewTitle.setTypeface(null, Typeface.BOLD);
+        previewTitle.setSingleLine(true);
+        previewTitle.setEllipsize(TextUtils.TruncateAt.END);
+        Button reloadBtn = smallBtn("↻");
+        Button closeP = smallBtn("✕");
+        pBar.addView(previewTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        pBar.addView(reloadBtn, new LinearLayout.LayoutParams(dp(46), dp(42)));
+        pBar.addView(closeP, new LinearLayout.LayoutParams(dp(46), dp(42)));
+        previewBox.addView(pBar, lp(-1, -2));
         preview = new WebView(this);
-        preview.setVisibility(View.GONE);
         WebSettings ws = preview.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setBuiltInZoomControls(true);
         ws.setDisplayZoomControls(false);
-        content.addView(editorRow, new FrameLayout.LayoutParams(-1, -1));
-        content.addView(preview, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
-        statusBar = new LinearLayout(this);
-        statusBar.setOrientation(LinearLayout.HORIZONTAL);
-        statusBar.setPadding(dp(12), dp(7), dp(12), dp(7));
-        posText = new TextView(this); posText.setTextSize(12);
-        statsText = new TextView(this); statsText.setTextSize(12); statsText.setPadding(dp(12), 0, 0, 0);
-        wrapFoot = new TextView(this); wrapFoot.setTextSize(12); wrapFoot.setGravity(Gravity.END);
-        statusBar.addView(posText);
-        statusBar.addView(statsText);
-        statusBar.addView(wrapFoot, new LinearLayout.LayoutParams(0, -2, 1f));
-        root.addView(statusBar, lp(-1, -2));
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        previewBox.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(previewBox, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
-        openBtn.setOnClickListener(v -> pickOpen());
+        drawerBtn.setOnClickListener(v -> openDrawer());
+        scrim.setOnClickListener(v -> closeDrawer());
+        newBtn.setOnClickListener(v -> { closeDrawer(); addDoc(newDoc(uniqueName("untitled", "txt"), "", false)); });
+        openBtn.setOnClickListener(v -> { closeDrawer(); pickOpen(); });
+        searchBtn.setOnClickListener(v -> { if (findOpen) closeFind(); else openFind(); });
+        previewBtn.setOnClickListener(v -> openPreview());
         saveBtn.setOnClickListener(v -> saveDoc());
-        undoBtn.setOnClickListener(v -> editor.onTextContextMenuItem(android.R.id.undo));
-        redoBtn.setOnClickListener(v -> editor.onTextContextMenuItem(android.R.id.redo));
-        previewBtn.setOnClickListener(v -> { if (previewOpen) closePreview(); else openPreview(); });
-        themeBtn.setOnClickListener(v -> toggleTheme());
         menuBtn.setOnClickListener(v -> showMenu(v));
+        titleText.setOnClickListener(v -> renameDoc());
         prevM.setOnClickListener(v -> stepMatch(-1));
         nextM.setOnClickListener(v -> stepMatch(1));
         closeF.setOnClickListener(v -> closeFind());
         repBtn.setOnClickListener(v -> replaceOne());
         repAllBtn.setOnClickListener(v -> replaceAll());
+        reloadBtn.setOnClickListener(v -> loadPreview());
+        closeP.setOnClickListener(v -> closePreview());
         findInput.addTextChangedListener(new SimpleWatcher() {
             public void onTextChanged(CharSequence s, int a, int b, int c) { computeMatches(true); }
         });
         editor.addTextChangedListener(new TextWatcher() {
-            private String inserted = "";
-            private int insertAt = -1;
+            private boolean newline;
+            private int at;
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {
-                inserted = c > 0 ? s.subSequence(a, a + c).toString() : "";
-                insertAt = a;
+                newline = c == 1 && s.charAt(a) == '\n';
+                at = a;
                 if (!loading && !highlighting) onEditorChanged();
             }
             public void afterTextChanged(Editable s) {
-                if (loading || highlighting || inserted.length() != 1 || insertAt < 0) return;
-                char ch = inserted.charAt(0);
-                inserted = "";
-                if (ch == '\n') {
-                    String text = s.toString();
-                    int lineStart = text.lastIndexOf('\n', insertAt - 1) + 1;
-                    String prev = text.substring(lineStart, insertAt);
-                    String indent = prev.replaceAll("^(\\s*).*$", "$1");
-                    if (prev.trim().endsWith("{") || prev.trim().endsWith("(") || prev.trim().endsWith("[")) indent += "  ";
-                    if (indent.length() > 0) {
-                        loading = true;
-                        s.insert(insertAt + 1, indent);
-                        loading = false;
-                        editor.setSelection(insertAt + 1 + indent.length());
-                    }
-                } else if ("([{".indexOf(ch) >= 0) {
-                    String close = ch == '(' ? ")" : ch == '[' ? "]" : "}";
+                if (loading || highlighting || !newline) return;
+                newline = false;
+                String text = s.toString();
+                int lineStart = text.lastIndexOf('\n', at - 1) + 1;
+                String prev = text.substring(lineStart, at);
+                String indent = prev.replaceAll("^(\\s*).*$", "$1");
+                String trimmed = prev.trim();
+                if (trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[")) indent += "  ";
+                if (!indent.isEmpty()) {
                     loading = true;
-                    s.insert(insertAt + 1, close);
+                    s.insert(at + 1, indent);
                     loading = false;
-                    editor.setSelection(insertAt + 1);
-                } else if (ch == '"' || ch == '\'' || ch == '`') {
-                    if (insertAt + 1 >= s.length() || s.charAt(insertAt + 1) != ch) {
-                        loading = true;
-                        s.insert(insertAt + 1, String.valueOf(ch));
-                        loading = false;
-                        editor.setSelection(insertAt + 1);
-                    }
+                    editor.setSelection(at + 1 + indent.length());
                 }
             }
         });
         editor.setOnClickListener(v -> updatePos());
-        editor.setOnScrollChangeListener((v, x, y, ox, oy) -> lineNums.scrollTo(0, y));
         editor.setOnKeyListener((v, code, e) -> {
             if (e.getAction() == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_TAB) {
                 handleTab(e.isShiftPressed());
                 return true;
             }
             return false;
+        });
+        vScroll.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (editor.getMinHeight() != vScroll.getHeight()) editor.setMinHeight(vScroll.getHeight());
         });
     }
 
@@ -263,10 +369,12 @@ public class MainActivity extends Activity {
         public void afterTextChanged(Editable s) {}
     }
 
-    private Doc newDoc(String name, String content, boolean dirty, String format) {
-        Doc d = new Doc(nextId++, name, content, dirty, format);
-        d.wrap = wrapDefault;
-        return d;
+    private void applyEditorPadding() {
+        editor.setPadding(showLines ? dp(56) : dp(14), dp(14), dp(14), dp(240));
+    }
+
+    private Doc newDoc(String name, String content, boolean dirty) {
+        return new Doc(nextId++, name, content, dirty, detectType(name, content));
     }
 
     private void addDoc(Doc d) {
@@ -274,6 +382,7 @@ public class MainActivity extends Activity {
         docs.add(d);
         active = d;
         loadActive();
+        editor.requestFocus();
         scheduleSave();
     }
 
@@ -282,28 +391,25 @@ public class MainActivity extends Activity {
         active.content = editor.getText().toString();
         active.selStart = Math.max(0, editor.getSelectionStart());
         active.selEnd = Math.max(0, editor.getSelectionEnd());
-        active.scrollTop = editor.getScrollY();
+        active.scrollY = vScroll.getScrollY();
     }
 
     private void loadActive() {
         loading = true;
         editor.setText(active.content);
-        editor.setHorizontallyScrolling(!active.wrap);
         int len = active.content.length();
         editor.setSelection(Math.min(active.selStart, len), Math.min(active.selEnd, len));
-        editor.scrollTo(0, active.scrollTop);
-        lineNums.scrollTo(0, active.scrollTop);
         loading = false;
+        updateEditorWidth();
+        vScroll.post(() -> vScroll.scrollTo(0, active.scrollY));
         renderTabs();
         updatePos();
         updateStats();
-        updateLineNums();
         scheduleHighlight();
     }
 
     private void switchDoc(Doc d) {
         if (d == active) return;
-        if (previewOpen) closePreview();
         syncActive();
         active = d;
         loadActive();
@@ -312,19 +418,11 @@ public class MainActivity extends Activity {
 
     private void closeDoc(Doc d) {
         if (d == active) syncActive();
-        if (d.dirty && d.content.length() > 0) {
-            confirm("Close " + d.name, "This document has unsaved changes. Close it anyway?", "Close", () -> doClose(d));
-            return;
-        }
-        doClose(d);
-    }
-
-    private void doClose(Doc d) {
         int idx = docs.indexOf(d);
         boolean was = d == active;
         docs.remove(d);
         if (docs.isEmpty()) {
-            Doc f = newDoc("untitled.txt", "", false, "txt");
+            Doc f = newDoc("untitled.txt", "", false);
             docs.add(f);
             active = f;
             loadActive();
@@ -336,19 +434,27 @@ public class MainActivity extends Activity {
     }
 
     private void renderTabs() {
+        if (active == null) return;
+        titleText.setText(active.name + (active.dirty ? "  ●" : ""));
+        previewBtn.setVisibility(active.type.equals("html") ? View.VISIBLE : View.GONE);
+        tabScroll.setVisibility(docs.size() > 1 ? View.VISIBLE : View.GONE);
         tabStrip.removeAllViews();
         for (final Doc d : docs) {
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.HORIZONTAL);
             tab.setGravity(Gravity.CENTER_VERTICAL);
-            tab.setPadding(dp(11), dp(7), dp(4), dp(7));
-            tab.setBackground(round(d == active ? cSurface : cSurface2, d == active ? cAccent : cBorder, 10));
+            tab.setPadding(dp(11), dp(7), dp(3), dp(7));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(d == active ? cSurface : 0);
+            bg.setCornerRadii(new float[]{dp(10), dp(10), dp(10), dp(10), 0, 0, 0, 0});
+            if (d == active) bg.setStroke(dp(1), cBorder);
+            tab.setBackground(bg);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
-            tp.setMargins(0, 0, dp(6), 0);
+            tp.setMargins(0, 0, dp(4), 0);
             TextView dot = new TextView(this);
             dot.setText(d.dirty ? "● " : "");
             dot.setTextColor(cAmber);
-            dot.setTextSize(9);
+            dot.setTextSize(8);
             TextView label = new TextView(this);
             label.setText(d.name);
             label.setTextSize(13);
@@ -374,14 +480,13 @@ public class MainActivity extends Activity {
         }
         Button plus = new Button(this);
         plus.setText("+");
-        plus.setTextSize(19);
+        plus.setTextSize(18);
         plus.setPadding(0, 0, 0, 0);
         plus.setMinWidth(0); plus.setMinimumWidth(0);
-        plus.setBackground(round(cSurface2, cBorder, 10));
-        plus.setTextColor(cText);
-        plus.setOnClickListener(v -> addDoc(newDoc(uniqueName("untitled", "txt"), "", false, "txt")));
+        plus.setBackgroundColor(0);
+        plus.setTextColor(cMuted);
+        plus.setOnClickListener(v -> addDoc(newDoc(uniqueName("untitled", "txt"), "", false)));
         tabStrip.addView(plus, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        updateWrapFoot();
     }
 
     private boolean hasName(String n) {
@@ -398,43 +503,43 @@ public class MainActivity extends Activity {
 
     private void onEditorChanged() {
         if (active == null) return;
-        if (!active.dirty) { active.dirty = true; renderTabs(); }
+        boolean changed = false;
+        if (!active.dirty) { active.dirty = true; changed = true; }
+        if (active.uri == null && extOf(active.name).equals("txt")) {
+            String t = detectType(active.name, editor.getText().toString());
+            if (!t.equals(active.type)) {
+                active.type = t;
+                if (active.name.matches("untitled(-\\d+)\\.txt")) {
+                    String renamed = uniqueName("untitled", t);
+                    if (!renamed.equals(active.name)) active.name = renamed;
+                }
+                changed = true;
+            }
+        }
+        if (changed) renderTabs();
         updatePos();
         updateStats();
-        updateLineNums();
         if (findOpen) computeMatches(false);
         scheduleHighlight();
+        scheduleWidth();
         scheduleSave();
     }
 
     private void updatePos() {
-        int cur = Math.max(0, editor.getSelectionStart());
+        if (active == null) return;
+        int cur = Math.min(Math.max(0, editor.getSelectionStart()), editor.getText().length());
         String t = editor.getText().toString();
-        cur = Math.min(cur, t.length());
         int line = 1;
         for (int i = 0; i < cur; i++) if (t.charAt(i) == '\n') line++;
         int ls = t.lastIndexOf('\n', cur - 1) + 1;
-        posText.setText("Ln " + line + ", Col " + (cur - ls + 1));
+        posText.setText(active.type.toUpperCase() + "  ·  Ln " + line + ", Col " + (cur - ls + 1));
     }
 
     private void updateStats() {
         String t = editor.getText().toString();
         int lines = t.isEmpty() ? 0 : 1;
         for (int i = 0; i < t.length(); i++) if (t.charAt(i) == '\n') lines++;
-        statsText.setText(lines + (lines == 1 ? " line" : " lines") + " · " + t.length() + " chars · " + active.format.toUpperCase());
-    }
-
-    private void updateLineNums() {
-        String t = editor.getText().toString();
-        int lines = 1;
-        for (int i = 0; i < t.length(); i++) if (t.charAt(i) == '\n') lines++;
-        StringBuilder sb = new StringBuilder();
-        for (int i = 1; i <= lines; i++) { if (i > 1) sb.append('\n'); sb.append(i); }
-        lineNums.setText(sb.toString());
-    }
-
-    private void updateWrapFoot() {
-        if (active != null) wrapFoot.setText(active.wrap ? "Wrap on" : "Wrap off");
+        statsText.setText(lines + (lines == 1 ? " line" : " lines") + " · " + t.length() + " chars");
     }
 
     private void handleTab(boolean shift) {
@@ -445,7 +550,33 @@ public class MainActivity extends Activity {
         String block = text.substring(ls, end);
         String changed = shift ? block.replaceAll("(?m)^ {1,2}", "") : block.replaceAll("(?m)^", "  ");
         editor.getText().replace(ls, end, changed);
-        editor.setSelection(ls + changed.length());
+        editor.setSelection(ls, ls + changed.length());
+    }
+
+    private void scheduleWidth() {
+        if (wrap) return;
+        if (widthTask != null) handler.removeCallbacks(widthTask);
+        widthTask = () -> updateEditorWidth();
+        handler.postDelayed(widthTask, 300);
+    }
+
+    private void updateEditorWidth() {
+        int viewport = hScroll.getWidth();
+        if (viewport == 0) { hScroll.post(() -> updateEditorWidth()); return; }
+        int width = viewport;
+        if (!wrap) {
+            Paint p = new Paint();
+            p.setTypeface(Typeface.MONOSPACE);
+            p.setTextSize(editor.getTextSize());
+            float max = 0;
+            for (String line : editor.getText().toString().split("\n", -1)) {
+                max = Math.max(max, p.measureText(line));
+            }
+            width = Math.max(viewport, (int) max + editor.getPaddingLeft() + editor.getPaddingRight() + dp(24));
+        }
+        ScrollView.LayoutParams p = new ScrollView.LayoutParams(width, -2);
+        editor.setLayoutParams(p);
+        hScroll.setHorizontalScrollBarEnabled(!wrap);
     }
 
     private void scheduleHighlight() {
@@ -455,34 +586,35 @@ public class MainActivity extends Activity {
     }
 
     private void applyHighlight() {
-        if (active == null || active.format.equals("txt")) return;
+        if (active == null) return;
         Editable e = editor.getText();
-        if (e.length() > 60000) return;
         highlighting = true;
         ForegroundColorSpan[] old = e.getSpans(0, e.length(), ForegroundColorSpan.class);
         for (ForegroundColorSpan s : old) e.removeSpan(s);
-        String t = e.toString();
-        if (active.format.equals("html")) {
-            span(e, t, "<!--[\\s\\S]*?-->", cCom);
-            span(e, t, "</?[a-zA-Z][^>\\s]*", cTag);
-            span(e, t, "\\s[a-zA-Z-]+(?==)", cKw);
-            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-        } else if (active.format.equals("css")) {
-            span(e, t, "/\\*[\\s\\S]*?\\*/", cCom);
-            span(e, t, "[.#]?[a-zA-Z][\\w-]*(?=\\s*\\{)", cTag);
-            span(e, t, "[a-zA-Z-]+(?=\\s*:)", cKw);
-            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-            span(e, t, "#[0-9a-fA-F]{3,8}\\b|\\b\\d+(\\.\\d+)?(px|em|rem|%|vh|vw|s|ms)?\\b", cNum);
-        } else if (active.format.equals("md")) {
-            span(e, t, "(?m)^#{1,6} .*$", cTag);
-            span(e, t, "\\*\\*[^*]+\\*\\*|`[^`]+`", cStr);
-            span(e, t, "\\[[^\\]]+\\]\\([^)]+\\)", cKw);
-        } else {
-            span(e, t, "/\\*[\\s\\S]*?\\*/", cCom);
-            span(e, t, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
-            span(e, t, "\\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|await|async|true|false|null|undefined|this)\\b", cKw);
-            span(e, t, "\\b\\d+(\\.\\d+)?\\b", cNum);
-            if (active.format.equals("json")) span(e, t, "\"[^\"]+\"(?=\\s*:)", cTag);
+        if (highlight && !active.type.equals("txt") && e.length() <= 80000) {
+            String t = e.toString();
+            if (active.type.equals("html")) {
+                span(e, t, "<!--[\\s\\S]*?-->", cCom);
+                span(e, t, "</?[a-zA-Z][^>\\s]*", cTag);
+                span(e, t, "\\s[a-zA-Z-]+(?==)", cKw);
+                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            } else if (active.type.equals("css")) {
+                span(e, t, "/\\*[\\s\\S]*?\\*/", cCom);
+                span(e, t, "[.#]?[a-zA-Z][\\w-]*(?=\\s*\\{)", cTag);
+                span(e, t, "[a-zA-Z-]+(?=\\s*:)", cKw);
+                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+                span(e, t, "#[0-9a-fA-F]{3,8}\\b|\\b\\d+(\\.\\d+)?(px|em|rem|%|vh|vw|s|ms)?\\b", cNum);
+            } else if (active.type.equals("md")) {
+                span(e, t, "(?m)^#{1,6} .*$", cTag);
+                span(e, t, "\\*\\*[^*]+\\*\\*|`[^`]+`", cStr);
+                span(e, t, "\\[[^\\]]+\\]\\([^)]+\\)", cKw);
+            } else {
+                span(e, t, "/\\*[\\s\\S]*?\\*/", cCom);
+                span(e, t, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
+                span(e, t, "\\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|await|async|true|false|null|undefined|this)\\b", cKw);
+                span(e, t, "\\b\\d+(\\.\\d+)?\\b", cNum);
+                if (active.type.equals("json")) span(e, t, "\"[^\"]+\"(?=\\s*:)", cTag);
+            }
         }
         highlighting = false;
     }
@@ -492,47 +624,65 @@ public class MainActivity extends Activity {
         while (m.find()) e.setSpan(new ForegroundColorSpan(color), m.start(), m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    private void toggleTheme() {
-        dark = !dark;
-        prefs.edit().putBoolean("dark", dark).apply();
-        applyTheme();
-        renderTabs();
-        scheduleHighlight();
-    }
-
     private void applyTheme() {
         if (dark) {
-            cBg = 0xFF0F1116; cSurface = 0xFF171B24; cSurface2 = 0xFF1E2430; cBorder = 0xFF2A3140;
-            cText = 0xFFE7E9F0; cMuted = 0xFF8F97AB; cAccent = 0xFF4C8DFF; cAccentInk = 0xFFFFFFFF;
-            cAmber = 0xFFE2C08D; cKw = 0xFFC792EA; cStr = 0xFFC3E88D; cCom = 0xFF697098; cNum = 0xFFF78C6C; cTag = 0xFF82AAFF;
+            cBg = 0xFF0F1116; cSurface = 0xFF161922; cSurface2 = 0xFF1C202B; cBorder = 0xFF272C38;
+            cText = 0xFFE7E9F0; cMuted = 0xFF8F97AB; cAccent = 0xFF4C8DFF; cAccentInk = 0xFF0A1220;
+            cAmber = 0xFFE2C08D; cRed = 0xFFF47067; cKw = 0xFFC792EA; cStr = 0xFFC3E88D; cCom = 0xFF697098; cNum = 0xFFF78C6C; cTag = 0xFF82AAFF;
         } else {
             cBg = 0xFFF4F6F9; cSurface = 0xFFFFFFFF; cSurface2 = 0xFFECEFF4; cBorder = 0xFFD7DCE6;
             cText = 0xFF171A21; cMuted = 0xFF667085; cAccent = 0xFF2563EB; cAccentInk = 0xFFFFFFFF;
-            cAmber = 0xFFB7791F; cKw = 0xFF7C3AED; cStr = 0xFF15803D; cCom = 0xFF94A3B8; cNum = 0xFFEA580C; cTag = 0xFF2563EB;
+            cAmber = 0xFFB7791F; cRed = 0xFFD92D20; cKw = 0xFF7C3AED; cStr = 0xFF15803D; cCom = 0xFF94A3B8; cNum = 0xFFEA580C; cTag = 0xFF2563EB;
         }
         root.setBackgroundColor(cBg);
+        mainCol.setBackgroundColor(cBg);
+        topBar.setBackgroundColor(cSurface);
         tabScroll.setBackgroundColor(cBg);
-        actionBar.setBackgroundColor(cSurface);
         findBar.setBackgroundColor(cSurface);
         statusBar.setBackgroundColor(cSurface);
-        editorRow.setBackgroundColor(cBg);
-        lineNums.setBackgroundColor(cSurface);
-        lineNums.setTextColor(cMuted);
+        drawer.setBackgroundColor(cSurface);
+        previewBox.setBackgroundColor(cSurface);
         editor.setTextColor(cText);
         editor.setHintTextColor(cMuted);
+        titleText.setTextColor(cText);
+        previewTitle.setTextColor(cText);
         posText.setTextColor(cMuted);
         statsText.setTextColor(cMuted);
-        wrapFoot.setTextColor(cMuted);
         findCount.setTextColor(cMuted);
         for (EditText in : new EditText[]{findInput, replaceInput}) {
             in.setBackground(round(cSurface2, cBorder, 9));
             in.setTextColor(cText);
             in.setHintTextColor(cMuted);
         }
-        for (Button b : allBtns) styleBtn(b, b == previewBtn && previewOpen);
-        themeBtn.setText(dark ? "Day" : "Night");
+        for (Button b : iconBtns) {
+            b.setTextColor(b == previewBtn ? cAccent : cText);
+            b.setBackgroundColor(0);
+        }
+        recolorTree(drawer);
+        recolorTree(previewBox);
         getWindow().setStatusBarColor(cSurface);
         getWindow().setNavigationBarColor(cSurface);
+        int flags = getWindow().getDecorView().getSystemUiVisibility();
+        if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+        editor.invalidate();
+    }
+
+    private void recolorTree(View v) {
+        if (v instanceof TextView && !(v instanceof Button)) {
+            Object tag = v.getTag();
+            ((TextView) v).setTextColor("muted".equals(tag) ? cMuted : cText);
+        }
+        if (v instanceof Button) {
+            ((Button) v).setTextColor("danger".equals(v.getTag()) ? cRed : cText);
+            if ("small".equals(v.getTag())) ((Button) v).setBackground(round(cSurface2, cBorder, 9));
+        }
+        if ("surface".equals(v.getTag())) v.setBackgroundColor(cSurface);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) recolorTree(g.getChildAt(i));
+        }
     }
 
     private GradientDrawable round(int fill, int stroke, int radius) {
@@ -543,9 +693,123 @@ public class MainActivity extends Activity {
         return g;
     }
 
-    private void styleBtn(Button b, boolean primary) {
-        b.setBackground(round(primary ? cAccent : cSurface2, primary ? cAccent : cBorder, 9));
-        b.setTextColor(primary ? cAccentInk : cText);
+    private void openDrawer() {
+        buildDrawer();
+        scrim.setVisibility(View.VISIBLE);
+        drawer.setVisibility(View.VISIBLE);
+        drawer.setTranslationX(-dp(300));
+        drawer.animate().translationX(0).setDuration(200).start();
+    }
+
+    private void closeDrawer() {
+        drawer.animate().translationX(-dp(300)).setDuration(180)
+            .withEndAction(() -> { drawer.setVisibility(View.GONE); scrim.setVisibility(View.GONE); }).start();
+    }
+
+    private void buildDrawer() {
+        recentsBox.removeAllViews();
+        List<String[]> recents = loadRecents();
+        if (recents.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Files you open will appear here");
+            empty.setTextSize(13);
+            empty.setTag("muted");
+            empty.setPadding(0, dp(6), 0, dp(6));
+            recentsBox.addView(empty);
+        }
+        for (final String[] r : recents) {
+            Button b = drawerBtn("▤   " + r[1]);
+            b.setOnClickListener(v -> { closeDrawer(); openUri(Uri.parse(r[0])); });
+            recentsBox.addView(b);
+        }
+        settingsBox.removeAllViews();
+        String themeName = themeMode == 0 ? "System" : themeMode == 1 ? "Day" : "Night";
+        settingsBox.addView(settingRow("Theme", themeName, () -> {
+            themeMode = (themeMode + 1) % 3;
+            prefs.edit().putInt("themeMode", themeMode).apply();
+            dark = resolveDark();
+            applyTheme();
+            renderTabs();
+            scheduleHighlight();
+            buildDrawer();
+        }));
+        settingsBox.addView(settingRow("Word wrap", wrap ? "On" : "Off", () -> {
+            wrap = !wrap;
+            prefs.edit().putBoolean("wrap", wrap).apply();
+            updateEditorWidth();
+            buildDrawer();
+        }));
+        settingsBox.addView(settingRow("Line numbers", showLines ? "On" : "Off", () -> {
+            showLines = !showLines;
+            prefs.edit().putBoolean("lines", showLines).apply();
+            applyEditorPadding();
+            updateEditorWidth();
+            editor.invalidate();
+            buildDrawer();
+        }));
+        settingsBox.addView(settingRow("Syntax colors", highlight ? "On" : "Off", () -> {
+            highlight = !highlight;
+            prefs.edit().putBoolean("highlight", highlight).apply();
+            scheduleHighlight();
+            buildDrawer();
+        }));
+        settingsBox.addView(settingRow("Font size", fontSize + "sp", () -> {
+            fontSize = fontSize >= 20 ? 12 : fontSize + 1;
+            prefs.edit().putInt("font", fontSize).apply();
+            editor.setTextSize(fontSize);
+            updateEditorWidth();
+            buildDrawer();
+        }));
+        recolorTree(drawer);
+    }
+
+    private View settingRow(String label, String value, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(11), 0, dp(11));
+        TextView l = new TextView(this);
+        l.setText(label);
+        l.setTextSize(14);
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(14);
+        v.setTag("muted");
+        v.setGravity(Gravity.END);
+        row.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(v);
+        row.setOnClickListener(x -> action.run());
+        return row;
+    }
+
+    private List<String[]> loadRecents() {
+        List<String[]> out = new ArrayList<String[]>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("recents", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                out.add(new String[]{o.optString("uri"), o.optString("name")});
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private void rememberRecent(Uri uri, String name) {
+        try {
+            JSONArray arr = new JSONArray();
+            JSONObject first = new JSONObject();
+            first.put("uri", uri.toString());
+            first.put("name", name);
+            arr.put(first);
+            for (String[] r : loadRecents()) {
+                if (r[0].equals(uri.toString()) || arr.length() >= 10) continue;
+                JSONObject o = new JSONObject();
+                o.put("uri", r[0]);
+                o.put("name", r[1]);
+                arr.put(o);
+            }
+            prefs.edit().putString("recents", arr.toString()).apply();
+        } catch (Exception ignored) {}
     }
 
     private void pickOpen() {
@@ -571,7 +835,7 @@ public class MainActivity extends Activity {
         }
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType(mimeFor(active.format));
+        i.setType(mimeFor(active.type));
         i.putExtra(Intent.EXTRA_TITLE, active.name);
         startActivityForResult(i, REQ_SAVE);
     }
@@ -595,29 +859,28 @@ public class MainActivity extends Activity {
             Uri uri = data.getData();
             if (uri == null || active == null) return;
             try {
-                takePerm(uri, true);
+                takePerm(uri);
                 writeUri(uri, active.content);
                 active.uri = uri;
                 String name = displayName(uri);
                 if (name != null) {
                     active.name = name;
-                    String f = formatFromExt(extOf(name));
-                    if (f != null) active.format = f;
+                    active.type = detectType(name, active.content);
                 }
                 active.dirty = false;
+                rememberRecent(uri, active.name);
                 renderTabs();
-                updateStats();
+                updatePos();
                 saveSession();
                 toast("Saved " + active.name);
             } catch (Exception e) { toast("Save failed"); }
         }
     }
 
-    private void takePerm(Uri uri, boolean write) {
+    private void takePerm(Uri uri) {
         try {
-            int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION;
-            if (write) flags |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-            getContentResolver().takePersistableUriPermission(uri, flags);
+            getContentResolver().takePersistableUriPermission(uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (Exception ignored) {}
     }
 
@@ -637,7 +900,10 @@ public class MainActivity extends Activity {
     }
 
     private void openUri(Uri uri) {
-        takePerm(uri, true);
+        for (Doc d : docs) {
+            if (uri.equals(d.uri)) { switchDoc(d); return; }
+        }
+        takePerm(uri);
         try {
             InputStream in = getContentResolver().openInputStream(uri);
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -652,64 +918,37 @@ public class MainActivity extends Activity {
             if (text.indexOf('\0') >= 0) { toast("Looks binary"); return; }
             String name = displayName(uri);
             if (name == null || name.isEmpty()) name = uniqueName("untitled", "txt");
-            String format = detectFormat(name, text);
-            if (extOf(name).isEmpty()) name = name + "." + format;
+            if (extOf(name).isEmpty()) name = name + "." + detectType(name, text);
             if (hasName(name)) name = uniqueName(name.replaceAll("\\.[^.]+$", ""), extOf(name));
-            Doc d = newDoc(name, text, false, format);
+            Doc d = newDoc(name, text, false);
             d.uri = uri;
+            rememberRecent(uri, name);
+            if (active != null && active.uri == null && !active.dirty && active.content.isEmpty()
+                    && active.name.matches("untitled(-\\d+)\\.txt") && docs.size() == 1) {
+                docs.remove(active);
+                active = null;
+            }
             addDoc(d);
-            toast("Opened " + name);
         } catch (Exception e) { toast("Could not open file"); }
     }
 
     private void openPreview() {
         if (active == null) return;
         syncActive();
-        String html;
-        if (active.format.equals("html")) html = active.content;
-        else if (active.format.equals("md")) {
-            Parser parser = Parser.builder().build();
-            Node doc = parser.parse(active.content);
-            String body = HtmlRenderer.builder().build().render(doc);
-            html = wrapHtml(body);
-        } else if (active.format.equals("json")) {
-            String pretty = active.content;
-            try { pretty = new JSONObject(active.content).toString(2); }
-            catch (Exception e) {
-                try { pretty = new JSONArray(active.content).toString(2); } catch (Exception ignored) {}
-            }
-            html = wrapHtml("<pre>" + escape(pretty) + "</pre>");
-        } else html = wrapHtml("<pre>" + escape(active.content) + "</pre>");
-        preview.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
-        preview.setVisibility(View.VISIBLE);
-        editorRow.setVisibility(View.GONE);
+        previewTitle.setText(active.name);
+        previewBox.setVisibility(View.VISIBLE);
         previewOpen = true;
-        previewBtn.setText("Edit");
-        styleBtn(previewBtn, true);
+        loadPreview();
     }
 
-    private String wrapHtml(String body) {
-        String bg = dark ? "#0F1116" : "#FFFFFF";
-        String fg = dark ? "#E7E9F0" : "#171A21";
-        String code = dark ? "#1E2430" : "#ECEFF4";
-        return "<html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            + "<style>body{font-family:sans-serif;background:" + bg + ";color:" + fg + ";padding:18px;line-height:1.6;word-wrap:break-word}"
-            + "pre,code{font-family:monospace;background:" + code + ";border-radius:8px}"
-            + "pre{padding:14px;overflow:auto;white-space:pre-wrap}code{padding:2px 5px}"
-            + "img{max-width:100%}a{color:#4C8DFF}table{border-collapse:collapse}td,th{border:1px solid #888;padding:6px}</style></head><body>"
-            + body + "</body></html>";
-    }
-
-    private String escape(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    private void loadPreview() {
+        preview.loadDataWithBaseURL(null, editor.getText().toString(), "text/html", "UTF-8", null);
     }
 
     private void closePreview() {
-        preview.setVisibility(View.GONE);
-        editorRow.setVisibility(View.VISIBLE);
+        previewBox.setVisibility(View.GONE);
+        preview.loadUrl("about:blank");
         previewOpen = false;
-        previewBtn.setText("Preview");
-        styleBtn(previewBtn, false);
         editor.requestFocus();
     }
 
@@ -720,7 +959,8 @@ public class MainActivity extends Activity {
         String t = editor.getText().toString();
         if (e > s && !t.substring(s, e).contains("\n")) findInput.setText(t.substring(s, e));
         findInput.requestFocus();
-        computeMatches(true);
+        findInput.selectAll();
+        computeMatches(false);
     }
 
     private void closeFind() {
@@ -760,10 +1000,20 @@ public class MainActivity extends Activity {
         if (matchIndex < 0 || matchIndex >= matches.size()) { updateFindCount(); return; }
         int start = matches.get(matchIndex);
         int len = findInput.getText().length();
-        editor.requestFocus();
         editor.setSelection(start, Math.min(start + len, editor.getText().length()));
+        scrollToCursor();
         updateFindCount();
         updatePos();
+    }
+
+    private void scrollToCursor() {
+        editor.post(() -> {
+            if (editor.getLayout() == null) return;
+            int line = editor.getLayout().getLineForOffset(editor.getSelectionStart());
+            int y = editor.getLayout().getLineTop(line) + editor.getPaddingTop();
+            int target = Math.max(0, y - vScroll.getHeight() / 3);
+            vScroll.smoothScrollTo(hScroll.getScrollX(), target);
+        });
     }
 
     private void stepMatch(int dir) {
@@ -773,7 +1023,7 @@ public class MainActivity extends Activity {
     }
 
     private void replaceOne() {
-        if (matchIndex < 0 || matches.isEmpty()) return;
+        if (matchIndex < 0 || matches.isEmpty()) { computeMatches(true); return; }
         int start = matches.get(matchIndex);
         int len = findInput.getText().length();
         editor.getText().replace(start, Math.min(start + len, editor.getText().length()), replaceInput.getText().toString());
@@ -815,111 +1065,111 @@ public class MainActivity extends Activity {
         syncActive();
         PopupMenu pm = new PopupMenu(this, anchor);
         Menu m = pm.getMenu();
-        m.add(0, 1, 0, "New document");
-        m.add(0, 2, 0, "Rename");
-        m.add(0, 3, 0, "Find & replace");
-        m.add(0, 4, 0, "Word wrap: " + (active.wrap ? "On" : "Off"));
-        m.add(0, 5, 0, "Format: " + active.format.toUpperCase());
-        m.add(0, 6, 0, "Duplicate");
-        m.add(0, 7, 0, "Save as");
-        m.add(0, 8, 0, "Copy all");
-        m.add(0, 9, 0, "Clear");
-        m.add(0, 10, 0, "Close document");
+        m.add(0, 1, 0, "Undo");
+        m.add(0, 2, 0, "Redo");
+        m.add(0, 3, 0, "Go to line");
+        m.add(0, 4, 0, "Rename");
+        m.add(0, 5, 0, "Duplicate");
+        m.add(0, 6, 0, "Save as");
+        m.add(0, 7, 0, "Copy all");
+        m.add(0, 8, 0, "Clear");
+        m.add(0, 9, 0, "Close document");
         pm.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
-                case 1: addDoc(newDoc(uniqueName("untitled", "txt"), "", false, "txt")); return true;
-                case 2: renameDoc(); return true;
-                case 3: openFind(); return true;
-                case 4:
-                    active.wrap = !active.wrap;
-                    wrapDefault = active.wrap;
-                    prefs.edit().putBoolean("wrap", wrapDefault).apply();
-                    editor.setHorizontallyScrolling(!active.wrap);
-                    updateWrapFoot();
-                    scheduleSave();
-                    return true;
-                case 5: pickFormat(); return true;
-                case 6: duplicateDoc(); return true;
-                case 7: active.uri = null; saveDoc(); return true;
-                case 8: copyAll(); return true;
-                case 9: clearDoc(); return true;
-                case 10: closeDoc(active); return true;
+                case 1: editor.onTextContextMenuItem(android.R.id.undo); return true;
+                case 2: editor.onTextContextMenuItem(android.R.id.redo); return true;
+                case 3: goToLine(); return true;
+                case 4: renameDoc(); return true;
+                case 5: duplicateDoc(); return true;
+                case 6: active.uri = null; saveDoc(); return true;
+                case 7: copyAll(); return true;
+                case 8: clearDoc(); return true;
+                case 9: closeDoc(active); return true;
             }
             return false;
         });
         pm.show();
     }
 
-    private void renameDoc() {
+    private void goToLine() {
         final EditText input = new EditText(this);
-        input.setText(active.name);
-        input.setSingleLine(true);
-        input.setSelection(active.name.length());
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setHint("Line number");
         new AlertDialog.Builder(this)
-            .setTitle("Rename document")
+            .setTitle("Go to line")
             .setView(input)
-            .setPositiveButton("Rename", (di, w) -> {
-                String name = input.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "-");
-                if (name.isEmpty()) return;
-                if (hasName(name) && !name.equals(active.name)) { toast("Name already used"); return; }
-                active.name = name;
-                String f = formatFromExt(extOf(name));
-                if (f != null) active.format = f;
-                active.dirty = true;
-                renderTabs();
-                updateStats();
-                scheduleHighlight();
-                scheduleSave();
+            .setPositiveButton("Go", (di, w) -> {
+                try {
+                    int target = Math.max(1, Integer.parseInt(input.getText().toString().trim()));
+                    String t = editor.getText().toString();
+                    int line = 1, at = 0;
+                    while (line < target) {
+                        int nl = t.indexOf('\n', at);
+                        if (nl < 0) { at = t.length(); break; }
+                        at = nl + 1;
+                        line++;
+                    }
+                    editor.requestFocus();
+                    editor.setSelection(at);
+                    scrollToCursor();
+                    updatePos();
+                } catch (Exception ignored) {}
             })
             .setNegativeButton("Cancel", null)
             .show();
     }
 
-    private void pickFormat() {
-        final String[] fmts = {"txt", "html", "css", "js", "json", "md"};
+    private void renameDoc() {
+        if (active == null) return;
+        final EditText input = new EditText(this);
+        input.setText(active.name);
+        input.setSingleLine(true);
+        int dot = active.name.lastIndexOf('.');
+        input.setSelection(0, dot > 0 ? dot : active.name.length());
         new AlertDialog.Builder(this)
-            .setTitle("Document format")
-            .setItems(fmts, (di, which) -> {
-                String f = fmts[which];
-                String name = active.name.replaceAll("\\.[^.]+$", "") + "." + f;
+            .setTitle("Rename")
+            .setView(input)
+            .setPositiveButton("Rename", (di, w) -> {
+                String name = input.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "-");
+                if (name.isEmpty()) return;
+                if (extOf(name).isEmpty()) name = name + "." + active.type;
                 if (hasName(name) && !name.equals(active.name)) { toast("Name already used"); return; }
-                active.name = name;
-                active.format = f;
-                active.dirty = true;
-                renderTabs();
-                updateStats();
-                scheduleHighlight();
-                scheduleSave();
+                if (!name.equals(active.name)) {
+                    active.name = name;
+                    active.uri = null;
+                    active.type = detectType(name, active.content);
+                    active.dirty = true;
+                    renderTabs();
+                    updatePos();
+                    scheduleHighlight();
+                    scheduleSave();
+                }
             })
+            .setNegativeButton("Cancel", null)
             .show();
     }
 
     private void duplicateDoc() {
         syncActive();
         String ext = extOf(active.name);
-        if (ext.isEmpty()) ext = active.format;
-        Doc copy = newDoc(uniqueName(active.name.replaceAll("\\.[^.]+$", "") + "-copy", ext), active.content, true, active.format);
-        copy.wrap = active.wrap;
+        if (ext.isEmpty()) ext = active.type;
+        Doc copy = newDoc(uniqueName(active.name.replaceAll("\\.[^.]+$", "") + "-copy", ext), active.content, true);
         addDoc(copy);
         toast("Duplicated");
     }
 
     private void copyAll() {
         android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("PocketPad", editor.getText().toString()));
+        cm.setPrimaryClip(ClipData.newPlainText("Text Editor", editor.getText().toString()));
         toast("Copied");
     }
 
     private void clearDoc() {
         if (editor.getText().length() == 0) return;
-        confirm("Clear " + active.name, "Delete all text in this document?", "Clear", () -> editor.setText(""));
-    }
-
-    private void confirm(String title, String text, String ok, Runnable onOk) {
         new AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage(text)
-            .setPositiveButton(ok, (d, w) -> onOk.run())
+            .setTitle("Clear " + active.name)
+            .setMessage("Delete all text in this document?")
+            .setPositiveButton("Clear", (d, w) -> editor.setText(""))
             .setNegativeButton("Cancel", null)
             .show();
     }
@@ -927,7 +1177,7 @@ public class MainActivity extends Activity {
     private void scheduleSave() {
         if (saveTask != null) handler.removeCallbacks(saveTask);
         saveTask = () -> { syncActive(); saveSession(); };
-        handler.postDelayed(saveTask, 800);
+        handler.postDelayed(saveTask, 600);
     }
 
     private void saveSession() {
@@ -937,10 +1187,9 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 o.put("name", d.name);
                 o.put("content", d.content);
-                o.put("format", d.format);
                 o.put("dirty", d.dirty);
-                o.put("wrap", d.wrap);
                 o.put("sel", d.selStart);
+                o.put("scroll", d.scrollY);
                 o.put("uri", d.uri == null ? "" : d.uri.toString());
                 arr.put(o);
             }
@@ -968,10 +1217,10 @@ public class MainActivity extends Activity {
             if (arr.length() == 0) return false;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                Doc d = newDoc(o.optString("name", "untitled.txt"), o.optString("content", ""), o.optBoolean("dirty", false), o.optString("format", "txt"));
-                d.wrap = o.optBoolean("wrap", wrapDefault);
+                Doc d = newDoc(o.optString("name", "untitled.txt"), o.optString("content", ""), o.optBoolean("dirty", false));
                 d.selStart = o.optInt("sel", 0);
                 d.selEnd = d.selStart;
+                d.scrollY = o.optInt("scroll", 0);
                 String u = o.optString("uri", "");
                 if (!u.isEmpty()) d.uri = Uri.parse(u);
                 docs.add(d);
@@ -988,8 +1237,7 @@ public class MainActivity extends Activity {
         return at > 0 ? name.substring(at + 1).toLowerCase() : "";
     }
 
-    private String formatFromExt(String ext) {
-        if (ext == null) return null;
+    private String typeFromExt(String ext) {
         switch (ext) {
             case "html": case "htm": return "html";
             case "css": return "css";
@@ -1001,8 +1249,8 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    private String mimeFor(String fmt) {
-        switch (fmt) {
+    private String mimeFor(String type) {
+        switch (type) {
             case "html": return "text/html";
             case "css": return "text/css";
             case "js": return "text/javascript";
@@ -1012,16 +1260,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String detectFormat(String name, String content) {
-        String f = formatFromExt(extOf(name));
-        if (f != null && !f.equals("txt")) return f;
-        String head = content.trim();
+    private String detectType(String name, String content) {
+        String fromExt = typeFromExt(extOf(name));
+        if (fromExt != null && !fromExt.equals("txt")) return fromExt;
+        String head = content == null ? "" : content.trim();
         if (head.length() > 2000) head = head.substring(0, 2000);
         String low = head.toLowerCase();
         if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
         if (head.startsWith("{") || head.startsWith("[")) {
-            try { new JSONObject(head); return "json"; } catch (Exception e) {}
-            try { new JSONArray(head); return "json"; } catch (Exception e) {}
+            try { new JSONObject(content); return "json"; } catch (Exception e) {}
+            try { new JSONArray(content); return "json"; } catch (Exception e) {}
         }
         if (head.startsWith("#") || head.startsWith("```")) return "md";
         if (head.startsWith("import ") || head.startsWith("function ") || head.startsWith("const ")
@@ -1029,19 +1277,53 @@ public class MainActivity extends Activity {
         return "txt";
     }
 
-    private Button makeBtn(String text) {
+    private Button iconBtn(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(19);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setMinHeight(0); b.setMinimumHeight(0);
+        b.setBackgroundColor(0);
+        iconBtns.add(b);
+        return b;
+    }
+
+    private Button smallBtn(String text) {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextSize(13);
+        b.setTextSize(14);
         b.setPadding(dp(4), 0, dp(4), 0);
         b.setMinWidth(0); b.setMinimumWidth(0);
         b.setMinHeight(dp(40)); b.setMinimumHeight(dp(40));
+        b.setTag("small");
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(40));
         p.setMargins(dp(2), 0, dp(2), 0);
         b.setLayoutParams(p);
-        allBtns.add(b);
         return b;
+    }
+
+    private Button drawerBtn(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setPadding(0, dp(12), 0, dp(12));
+        b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setBackgroundColor(0);
+        return b;
+    }
+
+    private TextView sectionLabel(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(11);
+        t.setTypeface(null, Typeface.BOLD);
+        t.setTag("muted");
+        t.setPadding(0, dp(22), 0, dp(4));
+        return t;
     }
 
     private EditText makeInput(String hint) {
@@ -1055,12 +1337,6 @@ public class MainActivity extends Activity {
 
     private LinearLayout.LayoutParams lp(int w, int h) {
         return new LinearLayout.LayoutParams(w, h);
-    }
-
-    private LinearLayout.LayoutParams weight(float w) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(40), w);
-        p.setMargins(dp(2), 0, dp(2), 0);
-        return p;
     }
 
     private int dp(int v) {
