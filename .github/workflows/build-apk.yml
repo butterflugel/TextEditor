@@ -22,15 +22,7 @@ jobs:
           curl -sL https://raw.githubusercontent.com/fineocean/sdkless-android/main/build.java -o build.java
           head -5 build.java
 
-      - name: Prepare sdkless project structure
-        run: |
-          mkdir -p sdkless-project/src
-          cp -r app/src/main/java/* sdkless-project/src/
-          cp app/src/main/AndroidManifest.xml sdkless-project/
-          cp build.java sdkless-project/
-
       - name: Build APK
-        working-directory: sdkless-project
         run: |
           java build.java
 
@@ -38,4 +30,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pocketpad-apk
-          path: "sdkless-project/*.apk"
+          path: "*.apk"
