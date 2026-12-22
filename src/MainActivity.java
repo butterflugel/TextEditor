@@ -40,7 +40,6 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFFFFFFFF);
 
-        // top bar
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(8, 8, 8, 8);
@@ -57,7 +56,6 @@ public class MainActivity extends Activity {
         bar.addView(themeBtn, weight());
         root.addView(bar);
 
-        // editor
         editor = new EditText(this);
         editor.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -70,7 +68,6 @@ public class MainActivity extends Activity {
         editor.setTextColor(0xFF171A21);
         editor.setHorizontallyScrolling(false);
 
-        // preview webview (hidden by default)
         preview = new WebView(this);
         preview.setVisibility(View.GONE);
 
@@ -84,10 +81,30 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        openBtn.setOnClickListener(v -> pickOpen());
-        saveBtn.setOnClickListener(v -> pickSave());
-        prevBtn.setOnClickListener(v -> togglePreview());
-        themeBtn.setOnClickListener(v -> toggleTheme());
+        openBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickOpen();
+            }
+        });
+        saveBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickSave();
+            }
+        });
+        prevBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                togglePreview();
+            }
+        });
+        themeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleTheme();
+            }
+        });
 
         setTheme(false);
         editor.requestFocus();
@@ -113,7 +130,7 @@ public class MainActivity extends Activity {
         editor.setBackgroundColor(bg);
         editor.setTextColor(text);
         themeBtn.setText(night ? "Day" : "Night");
-        View root = ((View) editor.getParent().getParent());
+        View root = (View) editor.getParent().getParent();
         root.setBackgroundColor(bg);
     }
 
@@ -140,7 +157,6 @@ public class MainActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
-        i.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(i, REQ_OPEN);
     }
 
@@ -163,13 +179,15 @@ public class MainActivity extends Activity {
                 getContentResolver().takePersistableUriPermission(uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {}
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
+            try {
+                InputStream in = getContentResolver().openInputStream(uri);
                 byte[] buf = new byte[1024];
                 StringBuilder sb = new StringBuilder();
                 int n;
                 while ((n = in.read(buf)) > 0) {
                     sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
                 }
+                in.close();
                 editor.setText(sb.toString());
                 currentUri = uri;
                 docName = uri.getLastPathSegment();
@@ -179,8 +197,10 @@ public class MainActivity extends Activity {
                 toast("Could not open file");
             }
         } else if (req == REQ_SAVE) {
-            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            try {
+                OutputStream out = getContentResolver().openOutputStream(uri);
                 out.write(editor.getText().toString().getBytes(StandardCharsets.UTF_8));
+                out.close();
                 currentUri = uri;
                 docName = uri.getLastPathSegment();
                 if (docName == null) docName = "untitled.txt";
