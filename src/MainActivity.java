@@ -905,7 +905,7 @@ public class MainActivity extends Activity {
     }
 
     private void copyAll() {
-        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         cm.setPrimaryClip(ClipData.newPlainText("PocketPad", editor.getText().toString()));
         toast("Copied");
     }
