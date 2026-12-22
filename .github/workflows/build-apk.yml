@@ -17,10 +17,20 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Fetch sdkless-android build script
+      - name: Download build.java
         run: |
-          curl -sL https://raw.githubusercontent.com/fineocean/sdkless-android/main/build.java -o build.java
-          head -5 build.java
+          curl -fSL https://raw.githubusercontent.com/fineocean/sdkless-android/main/build.java -o build.java
+          echo "=== First 3 lines of build.java ==="
+          head -3 build.java
+          echo "=== File size ==="
+          ls -la build.java
+
+      - name: Verify project structure
+        run: |
+          echo "=== Current directory contents ==="
+          ls -la
+          echo "=== src directory ==="
+          ls -la src/ 2>/dev/null || echo "src/ not found"
 
       - name: Build APK
         run: java build.java
