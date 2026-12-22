@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
     private LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, rightPane, recentsBox, settingsBox;
     private HorizontalScrollView tabScroll, hScroll;
     private ScrollView vScroll;
-    private View scrim, tabDivider, statusDivider;
+    private View scrim, tabDivider, statusDivider, findDivider;
     private TextView titleText, posText, statsText, findCount;
     private EditorView editor;
     private EditText findInput, replaceInput;
@@ -105,11 +105,13 @@ public class MainActivity extends Activity {
             } else if (kind.equals("reload")) {
                 paint.setStyle(Paint.Style.STROKE);
                 RectF r = new RectF(cx - 7.5f * u, cy - 7.5f * u, cx + 7.5f * u, cy + 7.5f * u);
-                canvas.drawArc(r, -55, 295, false, paint);
+                canvas.drawArc(r, -35, 305, false, paint);
+                paint.setStyle(Paint.Style.FILL);
                 Path p = new Path();
-                p.moveTo(cx + 7.8f * u, cy - 8.2f * u);
-                p.lineTo(cx + 8.4f * u, cy - 2.6f * u);
-                p.lineTo(cx + 2.8f * u, cy - 3.4f * u);
+                p.moveTo(cx + 4.8f * u, cy - 7.5f * u);
+                p.lineTo(cx - 0.6f * u, cy - 10.2f * u);
+                p.lineTo(cx - 0.6f * u, cy - 4.8f * u);
+                p.close();
                 canvas.drawPath(p, paint);
             } else if (kind.equals("close")) {
                 paint.setStyle(Paint.Style.STROKE);
@@ -290,6 +292,7 @@ public class MainActivity extends Activity {
         mainCol.addView(topBar, lp(-1, -2));
         tabScroll = new HorizontalScrollView(this);
         tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         tabStrip = new LinearLayout(this);
         tabStrip.setOrientation(LinearLayout.HORIZONTAL);
         tabStrip.setGravity(Gravity.BOTTOM);
@@ -300,7 +303,7 @@ public class MainActivity extends Activity {
         mainCol.addView(tabDivider, lp(-1, Math.max(1, dp(1))));
         findBar = new LinearLayout(this);
         findBar.setOrientation(LinearLayout.VERTICAL);
-        findBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        findBar.setPadding(dp(10), dp(8), dp(10), dp(8));
         findBar.setVisibility(View.GONE);
         LinearLayout fr = new LinearLayout(this);
         findInput = makeInput("Find");
@@ -310,21 +313,25 @@ public class MainActivity extends Activity {
         IconView prevM = findIcon("up");
         IconView nextM = findIcon("down");
         IconView closeF = findIcon("close");
-        fr.addView(findInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
-        fr.addView(findCount, new LinearLayout.LayoutParams(dp(56), dp(40)));
+        fr.addView(findInput, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        fr.addView(findCount, new LinearLayout.LayoutParams(dp(56), dp(42)));
         fr.addView(prevM, iconLp());
         fr.addView(nextM, iconLp());
         fr.addView(closeF, iconLp());
         findBar.addView(fr);
         LinearLayout rr = new LinearLayout(this);
-        rr.setPadding(0, dp(5), 0, 0);
+        rr.setPadding(0, dp(6), 0, 0);
         replaceInput = makeInput("Replace with");
         Button repBtn = smallBtn("Replace"), repAllBtn = smallBtn("All");
-        rr.addView(replaceInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
-        rr.addView(repBtn, new LinearLayout.LayoutParams(dp(86), dp(40)));
-        rr.addView(repAllBtn, new LinearLayout.LayoutParams(dp(54), dp(40)));
+        repAllBtn.setTag("accentBtn");
+        rr.addView(replaceInput, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        rr.addView(repBtn, new LinearLayout.LayoutParams(dp(86), dp(42)));
+        rr.addView(repAllBtn, new LinearLayout.LayoutParams(dp(54), dp(42)));
         findBar.addView(rr);
         mainCol.addView(findBar, lp(-1, -2));
+        findDivider = new View(this);
+        findDivider.setVisibility(View.GONE);
+        mainCol.addView(findDivider, lp(-1, Math.max(1, dp(1))));
         editor = new EditorView(this);
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editor.setTypeface(Typeface.MONOSPACE);
@@ -332,16 +339,19 @@ public class MainActivity extends Activity {
         editor.setLineSpacing(0, 1.3f);
         editor.setGravity(Gravity.TOP | Gravity.START);
         editor.setHorizontallyScrolling(false);
+        editor.setOverScrollMode(View.OVER_SCROLL_NEVER);
         applyEditorPadding();
         vScroll = new ScrollView(this);
         vScroll.setFillViewport(true);
         vScroll.setVerticalScrollBarEnabled(false);
+        vScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         vScroll.addView(editor, new ScrollView.LayoutParams(-1, -2));
         vScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> editor.invalidate());
         hScroll = new HorizontalScrollView(this);
         hScroll.setFillViewport(true);
         hScroll.setHorizontalScrollBarEnabled(true);
         hScroll.setScrollbarFadingEnabled(false);
+        hScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         hScroll.addView(vScroll, new HorizontalScrollView.LayoutParams(-1, -1));
         mainCol.addView(hScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         statusDivider = new View(this);
@@ -400,6 +410,7 @@ public class MainActivity extends Activity {
         previewNotice.addView(chooseFolderBtn);
         previewBox.addView(previewNotice, lp(-1, -2));
         preview = new WebView(this);
+        preview.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings ws = preview.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -414,6 +425,9 @@ public class MainActivity extends Activity {
                 String path = Uri.decode(url.getPath() == null ? "" : url.getPath());
                 if (path.startsWith("/")) path = path.substring(1);
                 if (path.isEmpty()) return null;
+                if (path.equals("favicon.ico") || path.endsWith("/favicon.ico")) {
+                    return new WebResourceResponse("image/x-icon", null, new ByteArrayInputStream(new byte[0]));
+                }
                 String folder = prefs.getString("previewFolder", "");
                 if (!folder.isEmpty()) {
                     try {
@@ -505,7 +519,7 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams iconLp() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(42), dp(40));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(42), dp(42));
         p.setMargins(dp(2), 0, dp(2), 0);
         return p;
     }
@@ -523,6 +537,7 @@ public class MainActivity extends Activity {
     private void paneScroll(LinearLayout pane, LinearLayout inner) {
         pane.removeAllViews();
         ScrollView sv = new ScrollView(this);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setPadding(dp(18), dp(22), dp(18), dp(22));
         sv.addView(inner);
@@ -769,34 +784,87 @@ public class MainActivity extends Activity {
         for (ForegroundColorSpan s : old) e.removeSpan(s);
         if (highlight && !active.type.equals("txt") && e.length() <= 80000) {
             String t = e.toString();
-            if (active.type.equals("html")) {
-                span(e, t, "<!--[\\s\\S]*?-->", cCom);
-                span(e, t, "</?[a-zA-Z][^>\\s]*", cTag);
-                span(e, t, "\\s[a-zA-Z-]+(?==)", cKw);
-                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            if (active.type.equals("html") || active.type.equals("php")) {
+                highlightMixed(e, t);
             } else if (active.type.equals("css")) {
-                span(e, t, "/\\*[\\s\\S]*?\\*/", cCom);
-                span(e, t, "[.#]?[a-zA-Z][\\w-]*(?=\\s*\\{)", cTag);
-                span(e, t, "[a-zA-Z-]+(?=\\s*:)", cKw);
-                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-                span(e, t, "#[0-9a-fA-F]{3,8}\\b|\\b\\d+(\\.\\d+)?(px|em|rem|%|vh|vw|s|ms)?\\b", cNum);
+                highlightCss(e, t, 0, t.length());
             } else if (active.type.equals("md")) {
-                span(e, t, "(?m)^#{1,6} .*$", cTag);
-                span(e, t, "\\*\\*[^*]+\\*\\*|`[^`]+`", cStr);
-                span(e, t, "\\[[^\\]]+\\]\\([^)]+\\)", cKw);
+                spanIn(e, t, 0, t.length(), "(?m)^#{1,6} .*$", cTag);
+                spanIn(e, t, 0, t.length(), "\\*\\*[^*]+\\*\\*|`[^`]+`", cStr);
+                spanIn(e, t, 0, t.length(), "\\[[^\\]]+\\]\\([^)]+\\)", cKw);
             } else {
-                span(e, t, "/\\*[\\s\\S]*?\\*/", cCom);
-                span(e, t, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
-                span(e, t, "\\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|await|async|true|false|null|undefined|this)\\b", cKw);
-                span(e, t, "\\b\\d+(\\.\\d+)?\\b", cNum);
-                if (active.type.equals("json")) span(e, t, "\"[^\"]+\"(?=\\s*:)", cTag);
+                highlightJs(e, t, 0, t.length());
+                if (active.type.equals("json")) spanIn(e, t, 0, t.length(), "\"[^\"]+\"(?=\\s*:)", cTag);
             }
         }
         highlighting = false;
     }
 
-    private void span(Editable e, String t, String regex, int color) {
+    private void highlightMixed(Editable e, String t) {
+        List<int[]> regions = new ArrayList<int[]>();
+        List<String> kinds = new ArrayList<String>();
+        collectRegions(t, "(?is)<style\\b[^>]*>(.*?)</style\\s*>", "css", regions, kinds);
+        collectRegions(t, "(?is)<script\\b[^>]*>(.*?)</script\\s*>", "js", regions, kinds);
+        collectRegions(t, "(?s)<\\?(?:php|=)(.*?)\\?>", "php", regions, kinds);
+        List<Integer> order = new ArrayList<Integer>();
+        for (int i = 0; i < regions.size(); i++) order.add(i);
+        Collections.sort(order, (a, b) -> regions.get(a)[0] - regions.get(b)[0]);
+        int cursor = 0;
+        for (int idx : order) {
+            int from = regions.get(idx)[0], to = regions.get(idx)[1];
+            if (from < cursor) continue;
+            highlightHtml(e, t, cursor, from);
+            String kind = kinds.get(idx);
+            if (kind.equals("css")) highlightCss(e, t, from, to);
+            else if (kind.equals("js")) highlightJs(e, t, from, to);
+            else highlightPhp(e, t, from, to);
+            cursor = to;
+        }
+        highlightHtml(e, t, cursor, t.length());
+    }
+
+    private void collectRegions(String t, String regex, String kind, List<int[]> regions, List<String> kinds) {
         Matcher m = Pattern.compile(regex).matcher(t);
+        while (m.find()) {
+            regions.add(new int[]{m.start(1), m.end(1)});
+            kinds.add(kind);
+        }
+    }
+
+    private void highlightHtml(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "<!--[\\s\\S]*?-->", cCom);
+        spanIn(e, t, from, to, "</?[a-zA-Z][^>\\s]*", cTag);
+        spanIn(e, t, from, to, "\\s[a-zA-Z-]+(?==)", cKw);
+        spanIn(e, t, from, to, "\"[^\"]*\"|'[^']*'", cStr);
+    }
+
+    private void highlightCss(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "/\\*[\\s\\S]*?\\*/", cCom);
+        spanIn(e, t, from, to, "[.#]?[a-zA-Z][\\w-]*(?=\\s*[,{])", cTag);
+        spanIn(e, t, from, to, "[a-zA-Z-]+(?=\\s*:)", cKw);
+        spanIn(e, t, from, to, "\"[^\"]*\"|'[^']*'", cStr);
+        spanIn(e, t, from, to, "#[0-9a-fA-F]{3,8}\\b|\\b\\d+(\\.\\d+)?(px|em|rem|%|vh|vw|s|ms)?\\b", cNum);
+    }
+
+    private void highlightJs(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "/\\*[\\s\\S]*?\\*/|//[^\\n]*", cCom);
+        spanIn(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
+        spanIn(e, t, from, to, "\\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|await|async|true|false|null|undefined|this|typeof|instanceof|switch|case|break|continue|try|catch|throw)\\b", cKw);
+        spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
+    }
+
+    private void highlightPhp(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "/\\*[\\s\\S]*?\\*/|//[^\\n]*|#[^\\n]*", cCom);
+        spanIn(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", cStr);
+        spanIn(e, t, from, to, "\\$[a-zA-Z_]\\w*", cTag);
+        spanIn(e, t, from, to, "\\b(echo|print|function|return|if|else|elseif|foreach|while|for|class|new|public|private|protected|static|try|catch|throw|as|use|namespace|extends|implements|true|false|null|and|or|not|require|include|require_once|include_once|isset|empty|array)\\b", cKw);
+        spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
+    }
+
+    private void spanIn(Editable e, String t, int from, int to, String regex, int color) {
+        if (from >= to) return;
+        Matcher m = Pattern.compile(regex).matcher(t);
+        m.region(from, to);
         while (m.find()) e.setSpan(new ForegroundColorSpan(color), m.start(), m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
@@ -815,6 +883,7 @@ public class MainActivity extends Activity {
         topBar.setBackgroundColor(cSurface);
         tabScroll.setBackgroundColor(cSurface);
         tabDivider.setBackgroundColor(cBorder);
+        findDivider.setBackgroundColor(cBorder);
         statusDivider.setBackgroundColor(cBorder);
         findBar.setBackgroundColor(cSurface);
         statusBar.setBackgroundColor(cSurface);
@@ -826,6 +895,12 @@ public class MainActivity extends Activity {
         hScroll.setBackgroundColor(cBg);
         editor.setTextColor(cText);
         editor.setHintTextColor(cMuted);
+        if (Build.VERSION.SDK_INT >= 29) {
+            GradientDrawable cursor = new GradientDrawable();
+            cursor.setColor(cAccent);
+            cursor.setSize(dp(2), dp(20));
+            editor.setTextCursorDrawable(cursor);
+        }
         titleText.setTextColor(cText);
         previewTitle.setTextColor(cText);
         previewNoticeText.setTextColor(cText);
@@ -833,7 +908,7 @@ public class MainActivity extends Activity {
         statsText.setTextColor(cMuted);
         findCount.setTextColor(cMuted);
         for (EditText in : new EditText[]{findInput, replaceInput}) {
-            in.setBackground(round(cSurface2, cBorder, 9));
+            in.setBackground(round(cSurface2, cBorder, 10));
             in.setTextColor(cText);
             in.setHintTextColor(cMuted);
         }
@@ -844,7 +919,7 @@ public class MainActivity extends Activity {
             else iv.color = cText;
             iv.invalidate();
         }
-        for (IconView iv : findIconBtns) iv.setBackground(round(cSurface2, cBorder, 9));
+        for (IconView iv : findIconBtns) iv.setBackground(round(cSurface2, cBorder, 10));
         GradientDrawable reloadBg = new GradientDrawable();
         reloadBg.setShape(GradientDrawable.OVAL);
         reloadBg.setColor(cSurface2);
@@ -877,8 +952,11 @@ public class MainActivity extends Activity {
             Button b = (Button) v;
             if ("danger".equals(b.getTag())) b.setTextColor(cRed);
             else if ("muted".equals(b.getTag())) b.setTextColor(cMuted);
-            else b.setTextColor(cText);
-            if ("small".equals(b.getTag())) b.setBackground(round(cSurface2, cBorder, 9));
+            else if ("accentBtn".equals(b.getTag())) {
+                b.setTextColor(cAccentInk);
+                b.setBackground(round(cAccent, cAccent, 10));
+            } else b.setTextColor(cText);
+            if ("small".equals(b.getTag())) b.setBackground(round(cSurface2, cBorder, 10));
         }
         if ("surface".equals(v.getTag())) v.setBackgroundColor(cSurface);
         if ("surface2".equals(v.getTag())) v.setBackgroundColor(cSurface2);
@@ -935,7 +1013,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(14), 0, dp(2));
+        row.setPadding(0, dp(2), 0, dp(2));
         TextView dot = new TextView(this);
         dot.setText(active.dirty ? "●" : "○");
         dot.setTextSize(13);
@@ -963,11 +1041,6 @@ public class MainActivity extends Activity {
     private void buildDrawer() {
         LinearLayout inner = new LinearLayout(this);
         paneScroll(drawer, inner);
-        TextView appName = new TextView(this);
-        appName.setText("Text Editor");
-        appName.setTextSize(20);
-        appName.setTypeface(null, Typeface.BOLD);
-        inner.addView(appName);
         addActiveHeader(inner);
         inner.addView(sectionLabel("FILE"));
         Button newBtn = paneRow("New file");
@@ -1069,7 +1142,8 @@ public class MainActivity extends Activity {
         SeekBar fontSlider = new SeekBar(this);
         fontSlider.setMax(11);
         fontSlider.setProgress(fontSize - 11);
-        fontSlider.setPadding(dp(2), dp(4), dp(2), dp(8));
+        fontSlider.setThumbOffset(0);
+        fontSlider.setPadding(dp(14), dp(4), dp(14), dp(8));
         fontSlider.getProgressDrawable().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
         if (fontSlider.getThumb() != null) fontSlider.getThumb().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
         fontSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -1108,6 +1182,7 @@ public class MainActivity extends Activity {
         Button clearBtn = paneRow("Clear");
         clearBtn.setTag("danger");
         Button closeBtn = paneRow("Close file");
+        closeBtn.setTag("danger");
         inner.addView(dupBtn);
         inner.addView(copyBtn);
         inner.addView(clearBtn);
@@ -1395,6 +1470,7 @@ public class MainActivity extends Activity {
         searchBtn.color = cAccent;
         searchBtn.invalidate();
         findBar.setVisibility(View.VISIBLE);
+        findDivider.setVisibility(View.VISIBLE);
         int s = editor.getSelectionStart(), e = editor.getSelectionEnd();
         String t = editor.getText().toString();
         if (e > s && !t.substring(s, e).contains("\n")) findInput.setText(t.substring(s, e));
@@ -1408,6 +1484,7 @@ public class MainActivity extends Activity {
         searchBtn.color = cText;
         searchBtn.invalidate();
         findBar.setVisibility(View.GONE);
+        findDivider.setVisibility(View.GONE);
         editor.requestFocus();
     }
 
@@ -1621,6 +1698,7 @@ public class MainActivity extends Activity {
     private String typeFromExt(String ext) {
         switch (ext) {
             case "html": case "htm": return "html";
+            case "php": return "php";
             case "css": return "css";
             case "js": case "mjs": case "cjs": return "js";
             case "json": return "json";
@@ -1633,6 +1711,7 @@ public class MainActivity extends Activity {
     private String mimeFor(String type) {
         switch (type) {
             case "html": return "text/html";
+            case "php": return "text/plain";
             case "css": return "text/css";
             case "js": return "text/javascript";
             case "json": return "application/json";
@@ -1647,6 +1726,7 @@ public class MainActivity extends Activity {
         String head = content == null ? "" : content.trim();
         if (head.length() > 2000) head = head.substring(0, 2000);
         String low = head.toLowerCase();
+        if (low.startsWith("<?php")) return "php";
         if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
         if (head.startsWith("{") || head.startsWith("[")) {
             try { new JSONObject(content); return "json"; } catch (Exception e) {}
@@ -1665,9 +1745,9 @@ public class MainActivity extends Activity {
         b.setTextSize(14);
         b.setPadding(dp(4), 0, dp(4), 0);
         b.setMinWidth(0); b.setMinimumWidth(0);
-        b.setMinHeight(dp(40)); b.setMinimumHeight(dp(40));
+        b.setMinHeight(dp(42)); b.setMinimumHeight(dp(42));
         b.setTag("small");
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(40));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(42));
         p.setMargins(dp(2), 0, dp(2), 0);
         b.setLayoutParams(p);
         return b;
