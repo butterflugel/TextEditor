@@ -322,11 +322,17 @@ public class MainActivity extends Activity {
         LinearLayout rr = new LinearLayout(this);
         rr.setPadding(0, dp(6), 0, 0);
         replaceInput = makeInput("Replace with");
-        Button repBtn = smallBtn("Replace"), repAllBtn = smallBtn("All");
+        Button repBtn = smallBtn("Replace"), repAllBtn = smallBtn("Replace all");
         repAllBtn.setTag("accentBtn");
-        rr.addView(replaceInput, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        rr.addView(repBtn, new LinearLayout.LayoutParams(dp(86), dp(42)));
-        rr.addView(repAllBtn, new LinearLayout.LayoutParams(dp(54), dp(42)));
+        LinearLayout.LayoutParams rip = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        rip.setMargins(0, 0, dp(2), 0);
+        LinearLayout.LayoutParams rbp = new LinearLayout.LayoutParams(dp(86), dp(42));
+        rbp.setMargins(dp(2), 0, dp(2), 0);
+        LinearLayout.LayoutParams rap = new LinearLayout.LayoutParams(dp(104), dp(42));
+        rap.setMargins(dp(2), 0, 0, 0);
+        rr.addView(replaceInput, rip);
+        rr.addView(repBtn, rbp);
+        rr.addView(repAllBtn, rap);
         findBar.addView(rr);
         mainCol.addView(findBar, lp(-1, -2));
         findDivider = new View(this);
@@ -792,6 +798,19 @@ public class MainActivity extends Activity {
                 spanIn(e, t, 0, t.length(), "(?m)^#{1,6} .*$", cTag);
                 spanIn(e, t, 0, t.length(), "\\*\\*[^*]+\\*\\*|`[^`]+`", cStr);
                 spanIn(e, t, 0, t.length(), "\\[[^\\]]+\\]\\([^)]+\\)", cKw);
+            } else if (active.type.equals("py")) {
+                highlightPy(e, t, 0, t.length());
+            } else if (active.type.equals("xml")) {
+                highlightHtml(e, t, 0, t.length());
+            } else if (active.type.equals("yaml")) {
+                highlightYaml(e, t, 0, t.length());
+            } else if (active.type.equals("sh")) {
+                highlightShell(e, t, 0, t.length());
+            } else if (active.type.equals("sql")) {
+                highlightSql(e, t, 0, t.length());
+            } else if (active.type.equals("java") || active.type.equals("kt") || active.type.equals("c")
+                    || active.type.equals("cpp") || active.type.equals("cs")) {
+                highlightCFamily(e, t, 0, t.length());
             } else {
                 highlightJs(e, t, 0, t.length());
                 if (active.type.equals("json")) spanIn(e, t, 0, t.length(), "\"[^\"]+\"(?=\\s*:)", cTag);
@@ -849,7 +868,7 @@ public class MainActivity extends Activity {
     private void highlightJs(Editable e, String t, int from, int to) {
         spanIn(e, t, from, to, "/\\*[\\s\\S]*?\\*/|//[^\\n]*", cCom);
         spanIn(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
-        spanIn(e, t, from, to, "\\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|await|async|true|false|null|undefined|this|typeof|instanceof|switch|case|break|continue|try|catch|throw)\\b", cKw);
+        spanIn(e, t, from, to, "\\b(const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|await|async|true|false|null|undefined|this|typeof|instanceof|switch|case|break|continue|try|catch|throw|interface|type|enum|extends|implements|public|private|readonly|void)\\b", cKw);
         spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
     }
 
@@ -858,6 +877,46 @@ public class MainActivity extends Activity {
         spanIn(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", cStr);
         spanIn(e, t, from, to, "\\$[a-zA-Z_]\\w*", cTag);
         spanIn(e, t, from, to, "\\b(echo|print|function|return|if|else|elseif|foreach|while|for|class|new|public|private|protected|static|try|catch|throw|as|use|namespace|extends|implements|true|false|null|and|or|not|require|include|require_once|include_once|isset|empty|array)\\b", cKw);
+        spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
+    }
+
+    private void highlightPy(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "#[^\\n]*", cCom);
+        spanIn(e, t, from, to, "\"\"\"[\\s\\S]*?\"\"\"|'''[\\s\\S]*?'''|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", cStr);
+        spanIn(e, t, from, to, "@[a-zA-Z_]\\w*", cTag);
+        spanIn(e, t, from, to, "\\b(def|class|return|if|elif|else|for|while|import|from|as|with|try|except|finally|raise|pass|break|continue|lambda|yield|global|nonlocal|assert|del|in|is|not|and|or|True|False|None|async|await|print|len|range|str|int|float|list|dict|set|self)\\b", cKw);
+        spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
+    }
+
+    private void highlightCFamily(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "/\\*[\\s\\S]*?\\*/|//[^\\n]*", cCom);
+        spanIn(e, t, from, to, "(?m)^\\s*#[a-zA-Z]+[^\\n]*", cTag);
+        spanIn(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", cStr);
+        spanIn(e, t, from, to, "@[a-zA-Z_]\\w*", cTag);
+        spanIn(e, t, from, to, "\\b(public|private|protected|static|final|void|int|long|double|float|boolean|bool|char|byte|short|class|interface|enum|extends|implements|new|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|throws|import|package|namespace|using|struct|union|typedef|const|unsigned|signed|virtual|override|abstract|fun|val|var|object|companion|when|is|in|as|this|super|null|true|false|String|var|async|await|internal|sealed|data|init|sizeof|auto|template|typename|nullptr|foreach|delegate|event|get|set)\\b", cKw);
+        spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?[fFlLuU]*\\b", cNum);
+    }
+
+    private void highlightYaml(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "#[^\\n]*", cCom);
+        spanIn(e, t, from, to, "(?m)^\\s*-?\\s*[a-zA-Z_][\\w-]*(?=\\s*:)", cTag);
+        spanIn(e, t, from, to, "\"[^\"]*\"|'[^']*'", cStr);
+        spanIn(e, t, from, to, "\\b(true|false|null|yes|no|on|off)\\b", cKw);
+        spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
+    }
+
+    private void highlightShell(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "#[^\\n]*", cCom);
+        spanIn(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'", cStr);
+        spanIn(e, t, from, to, "\\$\\{?[a-zA-Z_]\\w*\\}?|\\$[0-9@#?]", cTag);
+        spanIn(e, t, from, to, "\\b(if|then|else|elif|fi|for|while|until|do|done|case|esac|function|return|exit|echo|printf|read|local|export|source|set|shift|test|in)\\b", cKw);
+        spanIn(e, t, from, to, "\\b\\d+\\b", cNum);
+    }
+
+    private void highlightSql(Editable e, String t, int from, int to) {
+        spanIn(e, t, from, to, "/\\*[\\s\\S]*?\\*/|--[^\\n]*", cCom);
+        spanIn(e, t, from, to, "'(?:''|[^'])*'|\"[^\"]*\"", cStr);
+        spanIn(e, t, from, to, "(?i)\\b(select|from|where|insert|into|values|update|set|delete|create|table|drop|alter|add|primary|key|foreign|references|join|left|right|inner|outer|on|group|by|order|having|limit|offset|as|and|or|not|null|is|in|like|between|exists|case|when|then|else|end|distinct|union|all|count|sum|avg|max|min|index|view|trigger|begin|commit|rollback|transaction|int|integer|varchar|text|boolean|date|timestamp)\\b", cKw);
         spanIn(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
     }
 
@@ -1700,9 +1759,19 @@ public class MainActivity extends Activity {
             case "html": case "htm": return "html";
             case "php": return "php";
             case "css": return "css";
-            case "js": case "mjs": case "cjs": return "js";
+            case "js": case "mjs": case "cjs": case "ts": case "tsx": case "jsx": return "js";
             case "json": return "json";
             case "md": case "markdown": return "md";
+            case "py": return "py";
+            case "java": return "java";
+            case "kt": case "kts": return "kt";
+            case "c": case "h": return "c";
+            case "cpp": case "cc": case "cxx": case "hpp": return "cpp";
+            case "cs": return "cs";
+            case "xml": case "svg": return "xml";
+            case "yml": case "yaml": return "yaml";
+            case "sh": case "bash": case "zsh": return "sh";
+            case "sql": return "sql";
             case "txt": return "txt";
         }
         return null;
@@ -1711,11 +1780,11 @@ public class MainActivity extends Activity {
     private String mimeFor(String type) {
         switch (type) {
             case "html": return "text/html";
-            case "php": return "text/plain";
             case "css": return "text/css";
             case "js": return "text/javascript";
             case "json": return "application/json";
             case "md": return "text/markdown";
+            case "xml": return "text/xml";
             default: return "text/plain";
         }
     }
@@ -1727,11 +1796,18 @@ public class MainActivity extends Activity {
         if (head.length() > 2000) head = head.substring(0, 2000);
         String low = head.toLowerCase();
         if (low.startsWith("<?php")) return "php";
+        if (low.startsWith("<?xml")) return "xml";
         if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
+        if (low.startsWith("#!/") && (low.contains("python"))) return "py";
+        if (low.startsWith("#!/") && (low.contains("bash") || low.contains("/sh") || low.contains("zsh"))) return "sh";
         if (head.startsWith("{") || head.startsWith("[")) {
             try { new JSONObject(content); return "json"; } catch (Exception e) {}
             try { new JSONArray(content); return "json"; } catch (Exception e) {}
         }
+        if (low.startsWith("select ") || low.startsWith("insert into") || low.startsWith("create table")
+            || low.startsWith("update ") || low.startsWith("delete from")) return "sql";
+        if (head.startsWith("def ") || head.startsWith("from ") && head.contains(" import ")
+            || head.startsWith("print(") || head.startsWith("import os") || head.startsWith("import sys")) return "py";
         if (head.startsWith("#") || head.startsWith("```")) return "md";
         if (head.startsWith("import ") || head.startsWith("function ") || head.startsWith("const ")
             || head.startsWith("let ") || head.startsWith("var ") || head.startsWith("class ")) return "js";
