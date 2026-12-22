@@ -19,13 +19,12 @@ jobs:
 
       - name: Fetch sdkless-android build script
         run: |
-          mkdir -p .build
-          curl -sL https://raw.githubusercontent.com/fineocean/sdkless-android/main/build.java -o .build/build.java
-          head -5 .build/build.java
+          curl -sL https://raw.githubusercontent.com/fineocean/sdkless-android/main/build.java -o build.java
+          head -5 build.java
 
       - name: Build APK
         run: |
-          java .build/build.java
+          java build.java
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
