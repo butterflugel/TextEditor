@@ -25,6 +25,13 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Download libraries
+        run: |
+          mkdir -p libs
+          curl -fL -o libs/commonmark.jar \
+            https://repo1.maven.org/maven2/org/commonmark/commonmark/0.22.0/commonmark-0.22.0.jar
+          ls -lh libs/
+
       - name: Build APK
         run: |
           set -e
@@ -37,15 +44,17 @@ jobs:
 
           "$BT/aapt2" link -o "$OUT/base.apk" -I "$AJAR" \
             --manifest AndroidManifest.xml \
-            --min-sdk-version 24 --target-sdk-version 34
+            --min-sdk-version 24 --target-sdk-version 34 \
+            --version-code 2 --version-name "2.0"
 
           javac -nowarn -source 8 -target 8 \
-            -bootclasspath "$AJAR" -cp "$AJAR" \
+            -bootclasspath "$AJAR" -cp "$AJAR:libs/commonmark.jar" \
             -d "$OUT/classes" \
             src/MainActivity.java
 
-          find "$OUT/classes" -name '*.class' -exec \
-            "$BT/d8" --lib "$AJAR" --min-api 24 --output "$OUT/dex" {} +
+          find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
+          "$BT/d8" --lib "$AJAR" --min-api 24 --output "$OUT/dex" \
+            @"$OUT/classes.txt" libs/commonmark.jar
 
           cd "$OUT/dex"
           zip -q "$OUT/base.apk" classes*.dex
