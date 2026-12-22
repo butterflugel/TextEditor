@@ -25,13 +25,6 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Download libraries
-        run: |
-          mkdir -p libs
-          curl -fL -o libs/commonmark.jar \
-            https://repo1.maven.org/maven2/org/commonmark/commonmark/0.22.0/commonmark-0.22.0.jar
-          ls -lh libs/
-
       - name: Build APK
         run: |
           set -e
@@ -45,16 +38,16 @@ jobs:
           "$BT/aapt2" link -o "$OUT/base.apk" -I "$AJAR" \
             --manifest AndroidManifest.xml \
             --min-sdk-version 24 --target-sdk-version 34 \
-            --version-code 2 --version-name "2.0"
+            --version-code 3 --version-name "3.0"
 
           javac -nowarn -source 8 -target 8 \
-            -cp "$AJAR:libs/commonmark.jar" \
+            -cp "$AJAR" \
             -d "$OUT/classes" \
             src/MainActivity.java
 
           find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
           "$BT/d8" --lib "$AJAR" --min-api 24 --output "$OUT/dex" \
-            @"$OUT/classes.txt" libs/commonmark.jar
+            @"$OUT/classes.txt"
 
           cd "$OUT/dex"
           zip -q "$OUT/base.apk" classes*.dex
@@ -66,18 +59,18 @@ jobs:
             -keystore "$OUT/debug.jks" \
             -storepass android -keypass android \
             -alias debug -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=PocketPad Debug" 2>/dev/null
+            -dname "CN=Text Editor Debug" 2>/dev/null
 
           "$BT/apksigner" sign \
             --ks "$OUT/debug.jks" \
             --ks-pass pass:android \
             --key-pass pass:android \
-            --out "$OUT/PocketPad.apk" \
+            --out "$OUT/TextEditor.apk" \
             "$OUT/aligned.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: pocketpad-apk
-          path: out/PocketPad.apk
+          name: text-editor-apk
+          path: out/TextEditor.apk
           if-no-files-found: error
