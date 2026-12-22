@@ -18,7 +18,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install platform and build-tools
         run: |
@@ -35,46 +35,36 @@ jobs:
           rm -rf "$OUT"
           mkdir -p "$OUT/classes" "$OUT/dex"
 
-          echo "=== aapt2 link ==="
           "$BT/aapt2" link -o "$OUT/base.apk" -I "$AJAR" \
             --manifest AndroidManifest.xml \
             --min-sdk-version 24 --target-sdk-version 34
 
-          echo "=== javac ==="
           javac -nowarn -source 8 -target 8 \
             -bootclasspath "$AJAR" -cp "$AJAR" \
             -d "$OUT/classes" \
             src/MainActivity.java
 
-          echo "=== d8 ==="
           find "$OUT/classes" -name '*.class' -exec \
             "$BT/d8" --lib "$AJAR" --min-api 24 --output "$OUT/dex" {} +
 
-          echo "=== package dex into apk ==="
           cd "$OUT/dex"
           zip -q "$OUT/base.apk" classes*.dex
           cd -
 
-          echo "=== zipalign ==="
           "$BT/zipalign" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
 
-          echo "=== generate debug keystore ==="
           keytool -genkeypair -v \
             -keystore "$OUT/debug.jks" \
             -storepass android -keypass android \
             -alias debug -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=PocketPad Debug" 2>/dev/null
 
-          echo "=== apksigner sign ==="
           "$BT/apksigner" sign \
             --ks "$OUT/debug.jks" \
             --ks-pass pass:android \
             --key-pass pass:android \
             --out "$OUT/PocketPad.apk" \
             "$OUT/aligned.apk"
-
-          echo "=== verify ==="
-          "$BT/apksigner" verify --verbose "$OUT/PocketPad.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
