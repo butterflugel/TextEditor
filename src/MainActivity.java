@@ -2599,7 +2599,8 @@ public class MainActivity extends Activity {
     }
 
     private void copyAll() {
-        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText(active == null ? "text" : active.name,
                     editor.getText().toString()));
