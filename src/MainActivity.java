@@ -46,8 +46,9 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, rightPane;
     private LinearLayout previewBox, previewBar, previewNotice, codeStrip;
-    private HorizontalScrollView tabScroll, hScroll, codeScroll;
-    private ScrollView vScroll;
+    private EditorHScrollView hScroll;
+    private HorizontalScrollView tabScroll, codeScroll;
+    private EditorScrollView vScroll;
     private View scrim, tabDivider, statusDivider, findDivider;
     private TextView posText, statsText, findCount, previewTitle, previewNoticeText;
     private EditorView editor;
@@ -89,6 +90,28 @@ public class MainActivity extends Activity {
         int start, end;
         String type;
         Region(int start, int end, String type) { this.start = start; this.end = end; this.type = type; }
+    }
+
+    class EditorScrollView extends ScrollView {
+        EditorScrollView(Context c) { super(c); }
+        public void requestChildFocus(View child, Rect focused) {
+            if (child == hScroll) return;
+            super.requestChildFocus(child, focused);
+        }
+        public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) {
+            return false;
+        }
+    }
+
+    class EditorHScrollView extends HorizontalScrollView {
+        EditorHScrollView(Context c) { super(c); }
+        public void requestChildFocus(View child, Rect focused) {
+            if (child == editor) return;
+            super.requestChildFocus(child, focused);
+        }
+        public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) {
+            return false;
+        }
     }
 
     class IconView extends View {
@@ -168,6 +191,8 @@ public class MainActivity extends Activity {
         private final Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint linePaint = new Paint();
         EditorView(Context c) { super(c); }
+        public boolean requestRectangleOnScreen(Rect rectangle) { return false; }
+        public boolean requestRectangleOnScreen(Rect rectangle, boolean immediate) { return false; }
         protected void onSelectionChanged(int a, int b) {
             super.onSelectionChanged(a, b);
             if (active != null && posText != null) updatePos();
@@ -328,6 +353,19 @@ public class MainActivity extends Activity {
         updateCodeKeys();
     }
 
+    private void ensureCursorVisible() {
+        if (editor == null || vScroll == null || editor.getLayout() == null) return;
+        if (!editor.hasFocus() || previewOpen) return;
+        int offset = Math.max(0, Math.min(editor.getSelectionStart(), editor.length()));
+        int line = editor.getLayout().getLineForOffset(offset);
+        int top = editor.getLayout().getLineTop(line) + editor.getPaddingTop();
+        int bottom = editor.getLayout().getLineBottom(line) + editor.getPaddingTop();
+        int viewTop = vScroll.getScrollY();
+        int viewBottom = viewTop + vScroll.getHeight();
+        if (top < viewTop) vScroll.smoothScrollTo(0, Math.max(0, top - dp(8)));
+        else if (bottom > viewBottom) vScroll.smoothScrollTo(0, Math.max(0, bottom - vScroll.getHeight() + dp(8)));
+    }
+
     private LinearLayout.LayoutParams topBarLp() {
         return new LinearLayout.LayoutParams(0, dp(44), 1f);
     }
@@ -471,14 +509,20 @@ public class MainActivity extends Activity {
             if (!loading && active != null && active.readOnly) return dest.subSequence(dstart, dend);
             return null;
         }});
-        editor.setOnFocusChangeListener((v, hasFocus) -> updateCodeKeys());
+        editor.setOnFocusChangeListener((v, hasFocus) -> {
+            updateCodeKeys();
+            if (hasFocus) {
+                handler.postDelayed(() -> ensureCursorVisible(), 300);
+                handler.postDelayed(() -> ensureCursorVisible(), 600);
+            }
+        });
         applyEditorPadding();
-        hScroll = new HorizontalScrollView(this);
+        hScroll = new EditorHScrollView(this);
         hScroll.setFillViewport(true);
         hScroll.setHorizontalScrollBarEnabled(false);
         hScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         hScroll.addView(editor, new HorizontalScrollView.LayoutParams(-1, -2));
-        vScroll = new ScrollView(this);
+        vScroll = new EditorScrollView(this);
         vScroll.setFillViewport(true);
         vScroll.setVerticalScrollBarEnabled(false);
         vScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -1000,7 +1044,7 @@ public class MainActivity extends Activity {
 
     private void detectActiveType() {
         if (active == null || active.uri != null || active.typeLocked || !extOf(active.name).equals("txt")) return;
-        String t = detectType(active.name, editor.getText().toString());
+        String t = sniffType(editor.getText().toString());
         if (t.equals(active.type)) return;
         active.type = t;
         if (active.name.matches("untitled(-\\d+)\\.txt")) {
@@ -1940,6 +1984,17 @@ public class MainActivity extends Activity {
         startActivityForResult(i, REQ_OPEN);
     }
 
+    private String suggestedSaveName() {
+        String name = active.name;
+        String ext = extOf(name);
+        if (!active.type.equals("txt") && ext.equals("txt")) {
+            name = name.substring(0, name.length() - 4) + "." + active.type;
+        } else if (ext.isEmpty() && !active.type.equals("txt")) {
+            name = name + "." + active.type;
+        }
+        return name;
+    }
+
     private void saveDoc(boolean saveAs) {
         if (active == null) return;
         syncActive();
@@ -1959,8 +2014,8 @@ public class MainActivity extends Activity {
         }
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType(mimeFor(active.type));
-        i.putExtra(Intent.EXTRA_TITLE, active.name);
+        i.setType("application/octet-stream");
+        i.putExtra(Intent.EXTRA_TITLE, suggestedSaveName());
         startActivityForResult(i, REQ_SAVE);
     }
 
@@ -2575,174 +2630,254 @@ public class MainActivity extends Activity {
                 d.size = o.optLong("size", 0);
                 docs.add(d);
             }
-            int idx = rootObj.optInt("active", 0);
-            active = docs.get(Math.max(0, Math.min(idx, docs.size() - 1)));
+            int activeIdx = rootObj.optInt("active", 0);
+            active = docs.get(Math.max(0, Math.min(activeIdx, docs.size() - 1)));
             loadActive();
             return true;
         } catch (Exception e) {
             docs.clear();
-            active = null;
             return false;
         }
     }
 
     private String readSessionFile(File f) {
         try {
-            if (!f.exists() || f.length() == 0) return null;
+            if (!f.exists()) return null;
             FileInputStream in = new FileInputStream(f);
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
             in.close();
-            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            return bos.toString("UTF-8");
         } catch (Exception e) {
             return null;
         }
     }
 
-    private String extOf(String name) {
-        if (name == null) return "";
-        String n = name.toLowerCase();
-        int dot = n.lastIndexOf('.');
-        if (dot < 0 || dot == n.length() - 1) return "";
-        return n.substring(dot + 1);
-    }
-
     private String detectType(String name, String content) {
-        String lower = name == null ? "" : name.toLowerCase();
-        String base = lower.contains("/") ? lower.substring(lower.lastIndexOf('/') + 1) : lower;
-        if (base.equals("makefile") || base.equals("gnumakefile")) return "make";
-        if (base.equals("dockerfile") || base.startsWith("dockerfile.")) return "docker";
-        if (base.equals("gemfile") || base.equals("rakefile") || base.equals("podfile")) return "ruby";
-        if (base.equals("cmakelists.txt")) return "make";
-        if (base.equals(".gitignore") || base.equals(".dockerignore") || base.equals(".env")) return "ini";
-        String ext = extOf(base);
+        String lower = name.toLowerCase();
+        if (lower.equals("makefile") || lower.equals("gnumakefile")) return "make";
+        if (lower.equals("dockerfile") || lower.startsWith("dockerfile.")) return "docker";
+        String ext = extOf(name);
         switch (ext) {
             case "htm": case "xhtml": return "html";
-            case "css": case "scss": case "sass": case "less": return "css";
-            case "js": case "mjs": case "cjs": case "jsx": case "ts": case "tsx": return "js";
-            case "json": case "jsonc": case "json5": return "json";
-            case "md": case "markdown": return "md";
-            case "xml": case "svg": case "plist": return "xml";
-            case "yml": case "yaml": return "yaml";
-            case "php": return "php";
-            case "py": case "pyw": return "py";
-            case "java": return "java";
-            case "kt": case "kts": return "kt";
-            case "c": case "h": return "c";
-            case "cpp": case "cc": case "cxx": case "hpp": case "hh": return "cpp";
-            case "cs": return "cs";
-            case "sh": case "bash": case "zsh": return "sh";
-            case "sql": return "sql";
-            case "go": return "go";
+            case "mjs": case "cjs": case "jsx": case "ts": case "tsx": return "js";
+            case "markdown": return "md";
+            case "yml": return "yaml";
+            case "pyw": return "py";
+            case "kts": return "kt";
+            case "h": return "c";
+            case "hpp": case "cc": case "cxx": case "hh": return "cpp";
+            case "bash": case "zsh": return "sh";
             case "rs": return "rust";
             case "rb": return "ruby";
-            case "swift": return "swift";
-            case "dart": return "dart";
-            case "lua": return "lua";
             case "pl": case "pm": return "perl";
-            case "r": return "r";
-            case "scala": case "sc": return "scala";
-            case "groovy": case "gradle": return "groovy";
             case "ps1": case "psm1": return "powershell";
-            case "bat": case "cmd": return "bat";
-            case "ini": case "cfg": case "conf": case "toml": case "properties": return "ini";
+            case "cmd": return "bat";
+            case "cfg": case "conf": case "properties": case "toml": return "ini";
             case "mk": return "make";
-            case "diff": case "patch": return "diff";
-            case "graphql": case "gql": return "graphql";
-            case "proto": return "proto";
+            case "patch": return "diff";
+            case "gql": return "graphql";
             case "ex": case "exs": return "elixir";
             case "hs": return "haskell";
-            case "clj": case "cljs": case "cljc": return "clojure";
+            case "clj": case "cljs": return "clojure";
             case "fs": case "fsx": return "fsharp";
-            case "asm": case "s": return "asm";
-            case "tf": case "tfvars": case "hcl": return "hcl";
+            case "s": case "asm": return "asm";
+            case "tf": case "tfvars": return "hcl";
+            case "svg": case "xaml": case "plist": return "xml";
         }
         for (String lang : LANGS) if (ext.equals(lang)) return lang;
-        if (content == null) return "txt";
-        String t = content.trim();
-        if (t.isEmpty()) return "txt";
-        String head = t.length() > 2000 ? t.substring(0, 2000) : t;
-        String low = head.toLowerCase();
-        if (head.startsWith("#!")) {
-            if (low.contains("python")) return "py";
-            if (low.contains("node")) return "js";
-            if (low.contains("ruby")) return "ruby";
-            if (low.contains("perl")) return "perl";
-            if (low.contains("php")) return "php";
-            if (low.contains("bash") || low.contains("/sh") || low.contains("zsh")) return "sh";
-            if (low.contains("lua")) return "lua";
-            if (low.contains("rscript")) return "r";
-            if (low.contains("powershell") || low.contains("pwsh")) return "powershell";
-        }
-        if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
-        if (low.startsWith("<?php")) return "php";
-        if (low.startsWith("<?xml")) return "xml";
-        if (t.startsWith("{") || t.startsWith("[")) {
-            try {
-                if (t.startsWith("{")) new JSONObject(t);
-                else new JSONArray(t);
-                return "json";
-            } catch (Exception ignored) {}
-        }
-        if (head.contains("package main") && head.contains("func ")) return "go";
-        if (Pattern.compile("(?m)^\\s*(FROM|RUN|CMD|COPY|ADD|ENTRYPOINT|WORKDIR)\\s+\\S+").matcher(head).find()
-                && low.contains("from ")) return "docker";
-        if (Pattern.compile("(?m)^[A-Za-z0-9_./%+-]+\\s*:(?!=)").matcher(head).find()
-                && head.contains("\n\t")) return "make";
-        if (Pattern.compile("(?m)^\\s*def\\s+\\w+\\s*\\(.*\\)\\s*:").matcher(head).find()
-                || Pattern.compile("(?m)^\\s*(import|from)\\s+[\\w.]+\\s*$").matcher(head).find()) return "py";
-        if (Pattern.compile("\\b(fn|let\\s+mut|impl|pub\\s+fn)\\b").matcher(head).find()
-                && head.contains("{")) return "rust";
-        if (Pattern.compile("(?m)^\\s*(public|private)\\s+(static\\s+)?(class|void|int)\\b").matcher(head).find()) return "java";
-        if (Pattern.compile("(?m)^\\s*fun\\s+\\w+\\s*\\(").matcher(head).find()) return "kt";
-        if (Pattern.compile("(?i)\\b(select|insert\\s+into|create\\s+table)\\b").matcher(head).find()
-                && Pattern.compile("(?i)\\b(from|values|where)\\b").matcher(head).find()) return "sql";
-        if (Pattern.compile("(?m)^#{1,6}\\s+\\S+").matcher(head).find()
-                && (head.contains("\n\n") || head.contains("]("))) return "md";
-        if (Pattern.compile("(?m)^[A-Za-z_][\\w-]*:\\s+\\S+").matcher(head).find()
-                && !head.contains("{") && !head.contains(";")) return "yaml";
-        if (Pattern.compile("\\b(const|let|var|function)\\s+\\w+").matcher(head).find()
-                || head.contains("=>") || head.contains("console.log")) return "js";
-        if (Pattern.compile("[.#]?[a-zA-Z][\\w-]*\\s*\\{[^}]*[a-z-]+\\s*:").matcher(head).find()) return "css";
-        if (low.contains("<div") || low.contains("<body") || low.contains("<head")) return "html";
+        if (ext.isEmpty()) return sniffType(content);
         return "txt";
     }
 
-    private String mimeFor(String type) {
-        switch (type) {
-            case "html": return "text/html";
-            case "css": return "text/css";
-            case "js": return "text/javascript";
-            case "json": return "application/json";
-            case "md": return "text/markdown";
-            case "xml": return "text/xml";
-            case "csv": return "text/csv";
-            default: return "text/plain";
+    private void addScore(Map<String, Integer> scores, String lang, int points, String regex, String text) {
+        Matcher m = Pattern.compile(regex).matcher(text);
+        int hits = 0;
+        while (m.find() && hits < 3) hits++;
+        if (hits > 0) {
+            Integer cur = scores.get(lang);
+            scores.put(lang, (cur == null ? 0 : cur) + points * hits);
         }
     }
 
-    private EditText makeInput(String hint) {
-        EditText in = new EditText(this);
-        in.setHint(hint);
-        in.setTextSize(14);
-        in.setSingleLine(true);
-        in.setPadding(dp(12), 0, dp(12), 0);
-        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        return in;
+    private String sniffType(String content) {
+        if (content == null) return "txt";
+        String t = content.length() > 8000 ? content.substring(0, 8000) : content;
+        String trimmed = t.trim();
+        if (trimmed.isEmpty()) return "txt";
+        String low = t.toLowerCase();
+        if (trimmed.startsWith("#!")) {
+            String first = trimmed.split("\n", 2)[0].toLowerCase();
+            if (first.contains("python")) return "py";
+            if (first.contains("node")) return "js";
+            if (first.contains("ruby")) return "ruby";
+            if (first.contains("perl")) return "perl";
+            if (first.contains("php")) return "php";
+            if (first.contains("lua")) return "lua";
+            if (first.contains("pwsh") || first.contains("powershell")) return "powershell";
+            if (first.contains("sh")) return "sh";
+        }
+        if ((trimmed.startsWith("{") || trimmed.startsWith("["))) {
+            try {
+                new JSONTokener(trimmed).nextValue();
+                return "json";
+            } catch (Exception ignored) {}
+        }
+        Map<String, Integer> s = new HashMap<String, Integer>();
+        addScore(s, "html", 10, "<!doctype\\s+html", low);
+        addScore(s, "html", 8, "</?(html|head|body)\\b", low);
+        addScore(s, "html", 4, "</(div|p|span|a|button|form|table|ul|ol|li|section|article|header|footer|nav|main|h[1-6]|title|script|style)>", low);
+        addScore(s, "html", 2, "<(div|p|span|a|button|input|form|table|ul|ol|li|img|br|hr|section|article|header|footer|nav|main|h[1-6]|title|meta|link)\\b[^>]*>", low);
+        addScore(s, "xml", 10, "<\\?xml\\b", low);
+        addScore(s, "php", 10, "<\\?php\\b", low);
+        addScore(s, "php", 3, "\\$[a-z_]\\w*\\s*=", low);
+        addScore(s, "php", 3, "\\b(echo|isset|empty|foreach)\\b[^\\n]*;", low);
+        addScore(s, "css", 4, "[.#]?[a-z][\\w-]*\\s*\\{[^}]*[a-z-]+\\s*:", low);
+        addScore(s, "css", 3, "\\b(color|background|margin|padding|display|position|width|height|font-size|border|flex|grid)\\s*:", low);
+        addScore(s, "css", 2, "@(media|import|keyframes|font-face)\\b", low);
+        addScore(s, "js", 6, "\\bconsole\\.(log|error|warn)\\s*\\(", t);
+        addScore(s, "js", 5, "\\b(const|let|var)\\s+[a-z_$][\\w$]*\\s*=", t);
+        addScore(s, "js", 4, "=>", t);
+        addScore(s, "js", 4, "\\b(document|window)\\.[a-z]", t);
+        addScore(s, "js", 3, "\\bfunction\\s+[a-z_$][\\w$]*\\s*\\(", t);
+        addScore(s, "js", 3, "\\b(require|module\\.exports|export\\s+default)\\b", t);
+        addScore(s, "py", 8, "(?m)^\\s*def\\s+[a-z_]\\w*\\s*\\([^)]*\\)\\s*:", t);
+        addScore(s, "py", 6, "(?m)^\\s*(from\\s+[\\w.]+\\s+import|import\\s+[\\w.]+)\\s*$", t);
+        addScore(s, "py", 5, "(?m)^\\s*class\\s+[A-Z]\\w*(\\([^)]*\\))?\\s*:", t);
+        addScore(s, "py", 4, "\\bprint\\s*\\(", t);
+        addScore(s, "py", 4, "\\bself\\.", t);
+        addScore(s, "py", 3, "(?m)^\\s*(if|elif|for|while)\\b[^\\n]*:\\s*$", t);
+        addScore(s, "java", 10, "\\bpublic\\s+static\\s+void\\s+main\\b", t);
+        addScore(s, "java", 6, "\\b(public|private|protected)\\s+(static\\s+)?(class|interface|enum)\\b", t);
+        addScore(s, "java", 5, "(?m)^import\\s+java\\.", t);
+        addScore(s, "java", 4, "\\bSystem\\.out\\.print", t);
+        addScore(s, "kt", 8, "\\bfun\\s+[a-z_]\\w*\\s*\\(", t);
+        addScore(s, "kt", 5, "\\b(val|var)\\s+[a-z_]\\w*\\s*[:=]", t);
+        addScore(s, "kt", 4, "\\bprintln\\s*\\(", t);
+        addScore(s, "c", 8, "(?m)^#include\\s*<[\\w.]+>", t);
+        addScore(s, "c", 6, "\\bprintf\\s*\\(", t);
+        addScore(s, "c", 5, "\\bint\\s+main\\s*\\(", t);
+        addScore(s, "cpp", 8, "(?m)^#include\\s*<(iostream|vector|string|map|algorithm)>", t);
+        addScore(s, "cpp", 6, "\\bstd::", t);
+        addScore(s, "cpp", 5, "\\bcout\\s*<<|\\bcin\\s*>>", t);
+        addScore(s, "cs", 8, "(?m)^using\\s+System\\b", t);
+        addScore(s, "cs", 6, "\\bConsole\\.Write(Line)?\\s*\\(", t);
+        addScore(s, "cs", 5, "\\bnamespace\\s+[A-Z][\\w.]*", t);
+        addScore(s, "sh", 5, "(?m)^\\s*(echo|cd|mkdir|rm|cp|mv|ls|chmod|export)\\b", t);
+        addScore(s, "sh", 5, "(?m)^\\s*(if|for|while)\\b[^\\n]*;\\s*(then|do)\\b", t);
+        addScore(s, "sh", 4, "\\$\\{[a-z_]\\w*\\}", t);
+        addScore(s, "sql", 8, "(?i)\\bselect\\b[\\s\\S]{0,200}?\\bfrom\\b", t);
+        addScore(s, "sql", 8, "(?i)\\b(create\\s+table|insert\\s+into|delete\\s+from|update\\s+\\w+\\s+set)\\b", t);
+        addScore(s, "sql", 3, "(?i)\\b(where|join|group\\s+by|order\\s+by)\\b", t);
+        addScore(s, "go", 10, "(?m)^package\\s+\\w+", t);
+        addScore(s, "go", 7, "\\bfunc\\s+[a-zA-Z_]\\w*\\s*\\(", t);
+        addScore(s, "go", 5, "\\bfmt\\.(Print|Println|Printf)\\b", t);
+        addScore(s, "go", 4, ":=", t);
+        addScore(s, "rust", 9, "\\bfn\\s+[a-z_]\\w*\\s*\\(", t);
+        addScore(s, "rust", 7, "\\bprintln!\\s*\\(", t);
+        addScore(s, "rust", 5, "\\blet\\s+mut\\b", t);
+        addScore(s, "rust", 4, "\\b(impl|trait|struct|enum)\\s+[A-Z]", t);
+        addScore(s, "ruby", 7, "(?m)^\\s*def\\s+[a-z_]\\w*[^\\n]*\\n[\\s\\S]{0,300}?^end\\b", t);
+        addScore(s, "ruby", 6, "\\bputs\\b", t);
+        addScore(s, "ruby", 5, "(?m)^\\s*require(_relative)?\\s+['\"]", t);
+        addScore(s, "swift", 7, "\\bimport\\s+(Foundation|UIKit|SwiftUI)\\b", t);
+        addScore(s, "swift", 5, "\\b(func|let|var)\\s+[a-z_]\\w*\\s*[:(]", t);
+        addScore(s, "swift", 4, "\\bguard\\s+let\\b", t);
+        addScore(s, "dart", 8, "\\bimport\\s+'package:", t);
+        addScore(s, "dart", 6, "\\bvoid\\s+main\\s*\\(", t);
+        addScore(s, "dart", 5, "\\b(Widget|StatelessWidget|StatefulWidget|MaterialApp)\\b", t);
+        addScore(s, "lua", 7, "\\blocal\\s+[a-z_]\\w*\\s*=", t);
+        addScore(s, "lua", 5, "\\bfunction\\s+[a-z_.:]\\w*\\s*\\([^)]*\\)[\\s\\S]{0,200}?\\bend\\b", t);
+        addScore(s, "perl", 7, "\\bmy\\s+[$@%][a-z_]\\w*", t);
+        addScore(s, "perl", 5, "(?m)^use\\s+(strict|warnings)\\b", t);
+        addScore(s, "r", 7, "<-", t);
+        addScore(s, "r", 5, "\\blibrary\\s*\\([a-zA-Z.]+\\)", t);
+        addScore(s, "scala", 7, "\\bobject\\s+[A-Z]\\w*\\s*(extends|\\{)", t);
+        addScore(s, "scala", 5, "\\bdef\\s+[a-z_]\\w*\\s*\\([^)]*\\)\\s*:", t);
+        addScore(s, "powershell", 7, "\\b(Write-Host|Get-Content|Set-Content|Import-Module)\\b", t);
+        addScore(s, "powershell", 5, "\\$[a-z_]\\w*\\s*=", t);
+        addScore(s, "bat", 8, "(?im)^\\s*@echo\\s+off\\b", t);
+        addScore(s, "bat", 5, "(?im)^\\s*(set|goto|call|pause)\\b", t);
+        addScore(s, "bat", 4, "%[a-z_]\\w*%", t);
+        addScore(s, "md", 5, "(?m)^#{1,6}\\s+\\S", t);
+        addScore(s, "md", 4, "\\[[^\\]]+\\]\\([^)]+\\)", t);
+        addScore(s, "md", 3, "(?m)^\\s*[-*+]\\s+\\S", t);
+        addScore(s, "md", 3, "\\*\\*[^*]+\\*\\*", t);
+        addScore(s, "md", 4, "(?m)^```", t);
+        addScore(s, "yaml", 4, "(?m)^[a-z_][\\w-]*:\\s+\\S", t);
+        addScore(s, "yaml", 3, "(?m)^\\s+-\\s+\\S", t);
+        addScore(s, "yaml", 5, "(?m)^---\\s*$", t);
+        addScore(s, "ini", 6, "(?m)^\\s*\\[[^\\]\\n]+\\]\\s*$", t);
+        addScore(s, "ini", 4, "(?m)^[a-z_][\\w.-]*\\s*=\\s*\\S", t);
+        addScore(s, "make", 8, "(?m)^[a-z0-9_./%+-]+\\s*:(?!=)[^\\n]*\\n\\t", t);
+        addScore(s, "make", 5, "\\$[({][a-z_]+[)}]", t);
+        addScore(s, "docker", 10, "(?im)^\\s*FROM\\s+\\S+", t);
+        addScore(s, "docker", 5, "(?im)^\\s*(RUN|COPY|WORKDIR|ENTRYPOINT|CMD)\\b", t);
+        addScore(s, "diff", 9, "(?m)^diff --git ", t);
+        addScore(s, "diff", 7, "(?m)^@@\\s+-\\d+", t);
+        addScore(s, "diff", 4, "(?m)^(\\+\\+\\+|---)\\s+\\S", t);
+        addScore(s, "graphql", 8, "\\b(type|interface|input|enum)\\s+[A-Z]\\w*\\s*\\{", t);
+        addScore(s, "graphql", 6, "\\b(query|mutation|subscription)\\s+[A-Z]\\w*", t);
+        addScore(s, "proto", 10, "(?m)^syntax\\s*=\\s*\"proto[23]\"", t);
+        addScore(s, "proto", 6, "\\bmessage\\s+[A-Z]\\w*\\s*\\{", t);
+        addScore(s, "elixir", 10, "\\bdefmodule\\s+[A-Z]", t);
+        addScore(s, "elixir", 6, "\\bdef\\s+[a-z_]\\w*[^\\n]*\\bdo\\b", t);
+        addScore(s, "haskell", 8, "(?m)^module\\s+[A-Z][\\w.]*\\s+where\\b", t);
+        addScore(s, "haskell", 6, "(?m)^[a-z_]\\w*\\s*::", t);
+        addScore(s, "clojure", 8, "\\(defn\\s+[a-z-]", t);
+        addScore(s, "clojure", 6, "\\(ns\\s+[a-z]", t);
+        addScore(s, "fsharp", 7, "(?m)^let\\s+(mutable\\s+)?[a-z_]\\w*\\s*=", t);
+        addScore(s, "fsharp", 5, "\\bprintfn\\s+\"", t);
+        addScore(s, "hcl", 9, "\\bresource\\s+\"[^\"]+\"\\s+\"[^\"]+\"\\s*\\{", t);
+        addScore(s, "hcl", 6, "\\b(provider|variable|output|module)\\s+\"[^\"]+\"\\s*\\{", t);
+        addScore(s, "asm", 7, "(?im)^\\s*(section|global)\\s+\\.", t);
+        addScore(s, "asm", 5, "(?im)^\\s*(mov|push|pop|call|ret|jmp|cmp)\\b", t);
+        String best = "txt";
+        int bestScore = 0;
+        int secondScore = 0;
+        for (Map.Entry<String, Integer> e : s.entrySet()) {
+            int v = e.getValue();
+            if (v > bestScore) {
+                secondScore = bestScore;
+                bestScore = v;
+                best = e.getKey();
+            } else if (v > secondScore) {
+                secondScore = v;
+            }
+        }
+        if (bestScore < 4) return "txt";
+        if (bestScore < 8 && bestScore - secondScore < 2) return "txt";
+        return best;
     }
 
-    private Button smallBtn(String label, boolean accent) {
+    private String extOf(String name) {
+        int dot = name.lastIndexOf('.');
+        if (dot <= 0 || dot == name.length() - 1) return "";
+        return name.substring(dot + 1).toLowerCase();
+    }
+
+    private EditText makeInput(String hint) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        e.setTextSize(14);
+        e.setPadding(dp(12), 0, dp(12), 0);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        return e;
+    }
+
+    private Button smallBtn(String text, boolean accent) {
         Button b = new Button(this);
-        b.setText(label);
+        b.setText(text);
         b.setAllCaps(false);
         b.setTextSize(14);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setMinHeight(dp(40));
         b.setMinimumHeight(dp(40));
-        b.setPadding(dp(12), 0, dp(12), 0);
+        b.setPadding(dp(10), 0, dp(10), 0);
         b.setElevation(0);
         b.setStateListAnimator(null);
         if (accent) accentBtns.add(b);
@@ -2754,7 +2889,7 @@ public class MainActivity extends Activity {
         return new LinearLayout.LayoutParams(w, h);
     }
 
-    private int dp(float v) {
+    private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
