@@ -14,7 +14,6 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.text.*;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.*;
@@ -48,12 +47,12 @@ public class MainActivity extends Activity {
     private HorizontalScrollView tabScroll, hScroll, codeScroll;
     private ScrollView vScroll;
     private View scrim, tabDivider, statusDivider, findDivider;
-    private TextView titleText, posText, statsText, findCount, previewTitle, previewNoticeText;
+    private TextView posText, statsText, findCount, previewTitle, previewNoticeText;
     private EditorView editor;
     private EditText findInput, replaceInput;
     private Button caseBtn;
     private WebView preview;
-    private IconView previewBtn, searchBtn, reloadBtn, closePreviewBtn;
+    private IconView previewBtn, searchBtn, reloadBtn, closePreviewBtn, openTopBtn, saveTopBtn;
     private ValueCallback<Uri[]> fileCallback;
     private final List<IconView> iconViews = new ArrayList<IconView>();
     private final List<Button> normalBtns = new ArrayList<Button>();
@@ -122,6 +121,19 @@ public class MainActivity extends Activity {
                 canvas.drawRoundRect(new RectF(3, 4, 21, 20), 2.5f, 2.5f, paint);
                 float x = kind.equals("panelLeft") ? 9 : 15;
                 canvas.drawLine(x, 4, x, 20, paint);
+            } else if (kind.equals("folder")) {
+                p.moveTo(3, 7); p.quadTo(3, 5, 5, 5); p.lineTo(9, 5); p.lineTo(11, 7);
+                p.lineTo(19, 7); p.quadTo(21, 7, 21, 9); p.lineTo(21, 18);
+                p.quadTo(21, 20, 19, 20); p.lineTo(5, 20); p.quadTo(3, 20, 3, 18);
+                p.close();
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("save")) {
+                p.moveTo(5, 3); p.lineTo(16, 3); p.lineTo(21, 8); p.lineTo(21, 19);
+                p.quadTo(21, 21, 19, 21); p.lineTo(5, 21); p.quadTo(3, 21, 3, 19);
+                p.lineTo(3, 5); p.quadTo(3, 3, 5, 3); p.close();
+                p.moveTo(7, 21); p.lineTo(7, 13); p.lineTo(17, 13); p.lineTo(17, 21);
+                p.moveTo(7, 3); p.lineTo(7, 8); p.lineTo(15, 8);
+                canvas.drawPath(p, paint);
             } else if (kind.equals("search")) {
                 canvas.drawCircle(11, 11, 7, paint);
                 canvas.drawLine(21, 21, 16.7f, 16.7f, paint);
@@ -317,6 +329,10 @@ public class MainActivity extends Activity {
         updateCodeKeys();
     }
 
+    private LinearLayout.LayoutParams topBarLp() {
+        return new LinearLayout.LayoutParams(0, dp(44), 1f);
+    }
+
     private void buildUi() {
         root = new FrameLayout(this);
         root.setFocusable(true);
@@ -344,16 +360,16 @@ public class MainActivity extends Activity {
         topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(8), dp(4), dp(8), dp(4));
+        topBar.setPadding(dp(4), dp(4), dp(4), dp(4));
         IconView drawerBtn = new IconView("panelLeft");
         drawerBtn.setTag("iconBtn");
         drawerBtn.setContentDescription("Open files panel");
-        titleText = new TextView(this);
-        titleText.setTextSize(16);
-        titleText.setTypeface(null, Typeface.BOLD);
-        titleText.setSingleLine(true);
-        titleText.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        titleText.setPadding(dp(8), 0, dp(8), 0);
+        openTopBtn = new IconView("folder");
+        openTopBtn.setTag("iconBtn");
+        openTopBtn.setContentDescription("Open file");
+        saveTopBtn = new IconView("save");
+        saveTopBtn.setTag("iconBtn");
+        saveTopBtn.setContentDescription("Save");
         searchBtn = new IconView("search");
         searchBtn.setTag("iconBtn");
         searchBtn.setContentDescription("Find and replace");
@@ -363,11 +379,12 @@ public class MainActivity extends Activity {
         IconView menuBtn = new IconView("panelRight");
         menuBtn.setTag("iconBtn");
         menuBtn.setContentDescription("Open actions panel");
-        topBar.addView(drawerBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        topBar.addView(titleText, new LinearLayout.LayoutParams(0, -2, 1f));
-        topBar.addView(searchBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        topBar.addView(previewBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        topBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(drawerBtn, topBarLp());
+        topBar.addView(openTopBtn, topBarLp());
+        topBar.addView(saveTopBtn, topBarLp());
+        topBar.addView(searchBtn, topBarLp());
+        topBar.addView(previewBtn, topBarLp());
+        topBar.addView(menuBtn, topBarLp());
         mainCol.addView(topBar, lp(-1, -2));
         tabScroll = new HorizontalScrollView(this);
         tabScroll.setHorizontalScrollBarEnabled(false);
@@ -604,10 +621,12 @@ public class MainActivity extends Activity {
         root.addView(previewBox, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         drawerBtn.setOnClickListener(v -> openDrawer());
+        openTopBtn.setOnClickListener(v -> pickOpen());
+        saveTopBtn.setOnClickListener(v -> saveDoc(false));
+        searchBtn.setOnClickListener(v -> { if (findOpen) closeFind(); else openFind(); });
+        previewBtn.setOnClickListener(v -> runPreview());
         menuBtn.setOnClickListener(v -> openRightPane());
         scrim.setOnClickListener(v -> closePanes());
-        searchBtn.setOnClickListener(v -> { if (findOpen) closeFind(); else openFind(); });
-        previewBtn.setOnClickListener(v -> openPreview());
         prevM.setOnClickListener(v -> stepMatch(-1));
         nextM.setOnClickListener(v -> stepMatch(1));
         closeF.setOnClickListener(v -> closeFind());
@@ -625,10 +644,12 @@ public class MainActivity extends Activity {
             private int at;
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {
+                if (loading) return;
+                if (active != null && active.readOnly) return;
                 linesDirty = true;
                 newline = c == 1 && s.charAt(a) == '\n';
                 at = a;
-                if (!loading) onEditorChanged();
+                onEditorChanged();
             }
             public void afterTextChanged(Editable s) {
                 if (loading || !newline) return;
@@ -658,6 +679,11 @@ public class MainActivity extends Activity {
         vScroll.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             if (editor.getMinHeight() != vScroll.getHeight()) editor.setMinHeight(vScroll.getHeight());
         });
+    }
+
+    private void runPreview() {
+        if (active != null && active.type.equals("html")) openPreview();
+        else toast("Preview is for HTML files");
     }
 
     private void buildCodeKeys() {
@@ -721,6 +747,21 @@ public class MainActivity extends Activity {
         if (caseBtn == null) return;
         caseBtn.setBackground(btnBg(caseSensitive ? cAccent : cSurface2, caseSensitive ? cAccent : cBorder));
         caseBtn.setTextColor(caseSensitive ? cAccentInk : cText);
+    }
+
+    private void updateTopBarState() {
+        if (saveTopBtn != null) {
+            saveTopBtn.color = active != null && active.dirty ? cText : cMuted;
+            saveTopBtn.invalidate();
+        }
+        if (previewBtn != null) {
+            previewBtn.color = active != null && active.type.equals("html") ? cAccent : cMuted;
+            previewBtn.invalidate();
+        }
+        if (searchBtn != null) {
+            searchBtn.color = findOpen ? cAccent : cText;
+            searchBtn.invalidate();
+        }
     }
 
     abstract static class SimpleWatcher implements TextWatcher {
@@ -842,14 +883,6 @@ public class MainActivity extends Activity {
 
     private void renderTabs() {
         if (active == null) return;
-        if (active.dirty) {
-            SpannableString title = new SpannableString(active.name + "  ●");
-            int at = title.length() - 1;
-            title.setSpan(new ForegroundColorSpan(cAmber), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            title.setSpan(new RelativeSizeSpan(0.85f), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            titleText.setText(title);
-        } else titleText.setText(active.name);
-        previewBtn.setVisibility(active.type.equals("html") ? View.VISIBLE : View.GONE);
         tabStrip.removeAllViews();
         View activeTab = null;
         for (final Doc d : docs) {
@@ -900,6 +933,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(36), dp(36));
         pp.gravity = Gravity.BOTTOM;
         tabStrip.addView(plus, pp);
+        updateTopBarState();
         final View ft = activeTab;
         if (ft != null) {
             tabScroll.post(() -> {
@@ -922,7 +956,7 @@ public class MainActivity extends Activity {
     }
 
     private void onEditorChanged() {
-        if (active == null) return;
+        if (active == null || active.readOnly) return;
         boolean changed = false;
         if (!active.dirty) { active.dirty = true; changed = true; }
         if (active.uri == null && !active.typeLocked && extOf(active.name).equals("txt")) scheduleType();
@@ -1377,7 +1411,6 @@ public class MainActivity extends Activity {
             cursor.setSize(dp(2), dp(20));
             editor.setTextCursorDrawable(cursor);
         }
-        titleText.setTextColor(cText);
         previewTitle.setTextColor(cText);
         previewNoticeText.setTextColor(cText);
         posText.setTextColor(cMuted);
@@ -1389,9 +1422,7 @@ public class MainActivity extends Activity {
             in.setHintTextColor(cMuted);
         }
         for (IconView iv : iconViews) {
-            if (iv == previewBtn) iv.color = cAccent;
-            else if (iv == searchBtn) iv.color = findOpen ? cAccent : cText;
-            else if (iv == closePreviewBtn) iv.color = cAccentInk;
+            if (iv == closePreviewBtn) iv.color = cAccentInk;
             else if ("danger".equals(iv.getTag())) iv.color = cRed;
             else if ("muted".equals(iv.getTag()) || "findBtn".equals(iv.getTag())) iv.color = cMuted;
             else iv.color = cText;
@@ -1399,7 +1430,7 @@ public class MainActivity extends Activity {
                 iv.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor()),
                         round(cSurface2, cBorder, 10), btnMask()));
             } else if ("iconBtn".equals(iv.getTag())) {
-                iv.setBackground(ovalRipple(null));
+                iv.setBackground(rowRipple());
             }
             iv.invalidate();
         }
@@ -1421,6 +1452,7 @@ public class MainActivity extends Activity {
             b.setBackground(btnBg(cAccent, cAccent));
         }
         updateCaseBtn();
+        updateTopBarState();
         getWindow().setStatusBarColor(0xFF000000);
         getWindow().setNavigationBarColor(cSurface);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
@@ -1480,29 +1512,45 @@ public class MainActivity extends Activity {
         scrim.setVisibility(View.GONE);
     }
 
-    private void addStatusHeader(LinearLayout inner) {
-        if (active == null) return;
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, 0, 0, dp(4));
-        TextView dot = new TextView(this);
-        dot.setText(active.dirty ? "●" : "○");
-        dot.setTextSize(13);
-        dot.setTextColor(active.dirty ? cAmber : cMuted);
-        dot.setPadding(0, 0, dp(10), 0);
+    private String docMeta() {
         StringBuilder meta = new StringBuilder(active.type.toUpperCase());
         meta.append(active.dirty ? "  ·  Unsaved" : "  ·  Saved");
         if (!"UTF-8".equals(active.charset)) meta.append("  ·  ").append(active.charset);
         if (active.readOnly) meta.append("  ·  Read-only");
-        TextView t = new TextView(this);
-        t.setText(meta.toString());
-        t.setTextSize(12);
-        t.setTextColor(cMuted);
-        t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(dot);
-        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        return meta.toString();
+    }
+
+    private void addActiveHeader(LinearLayout inner) {
+        if (active == null) return;
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, 0, 0, dp(10));
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView dot = new TextView(this);
+        dot.setText(active.dirty ? "●" : "○");
+        dot.setTextSize(13);
+        dot.setTextColor(active.dirty ? cAmber : cMuted);
+        dot.setPadding(0, 0, dp(8), 0);
+        TextView name = new TextView(this);
+        name.setText(active.name);
+        name.setTextSize(16);
+        name.setTypeface(null, Typeface.BOLD);
+        name.setTextColor(cText);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        top.addView(dot);
+        top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView meta = new TextView(this);
+        meta.setText(docMeta());
+        meta.setTextSize(12);
+        meta.setTextColor(cMuted);
+        meta.setSingleLine(true);
+        meta.setEllipsize(TextUtils.TruncateAt.END);
+        meta.setPadding(dp(21), dp(2), 0, 0);
+        row.addView(top);
+        row.addView(meta);
         inner.addView(row);
     }
 
@@ -1510,7 +1558,7 @@ public class MainActivity extends Activity {
         final int restoreY = drawer.getChildCount() > 0 ? drawer.getChildAt(0).getScrollY() : 0;
         LinearLayout inner = new LinearLayout(this);
         paneScroll(drawer, inner);
-        addStatusHeader(inner);
+        addActiveHeader(inner);
         inner.addView(sectionLabel("FILE"));
         View newBtn = paneRow("New file", null);
         View openBtn = paneRow("Open file", null);
@@ -1686,6 +1734,7 @@ public class MainActivity extends Activity {
     private void buildRightPane() {
         LinearLayout inner = new LinearLayout(this);
         paneScroll(rightPane, inner);
+        addActiveHeader(inner);
         inner.addView(sectionLabel("EDIT"));
         View undoBtn = paneRow("Undo", null);
         View redoBtn = paneRow("Redo", null);
@@ -1697,6 +1746,7 @@ public class MainActivity extends Activity {
             active.readOnly = !active.readOnly;
             updatePos();
             updateCodeKeys();
+            updateTopBarState();
             editor.invalidate();
             saveSession();
             buildRightPane();
@@ -1706,19 +1756,19 @@ public class MainActivity extends Activity {
         gotoBtn.setOnClickListener(v -> { closePanes(); goToLine(); });
         inner.addView(sectionLabel("FILE"));
         View langBtn = paneRow("Language: " + active.type.toUpperCase(), null);
-        View reloadDiskBtn = paneRow("Reload from disk", active.uri == null ? "muted" : null);
+        View revertBtn = paneRow("Revert file", active.uri == null ? "muted" : null);
         View dupBtn = paneRow("Duplicate", null);
         View copyBtn = paneRow("Copy all", null);
         View clearBtn = paneRow("Clear", "danger");
         View closeBtn = paneRow("Close file", "danger");
         inner.addView(langBtn);
-        inner.addView(reloadDiskBtn);
+        inner.addView(revertBtn);
         inner.addView(dupBtn);
         inner.addView(copyBtn);
         inner.addView(clearBtn);
         inner.addView(closeBtn);
         langBtn.setOnClickListener(v -> { closePanes(); showLanguageChooser(); });
-        reloadDiskBtn.setOnClickListener(v -> { closePanes(); reloadDoc(active); });
+        revertBtn.setOnClickListener(v -> { closePanes(); revertFile(active); });
         dupBtn.setOnClickListener(v -> { closePanes(); duplicateDoc(); });
         copyBtn.setOnClickListener(v -> { closePanes(); copyAll(); });
         clearBtn.setOnClickListener(v -> { closePanes(); clearDoc(); });
@@ -1840,7 +1890,7 @@ public class MainActivity extends Activity {
                     .setTitle("File changed on disk")
                     .setMessage(active.name + " was modified outside the editor.")
                     .setPositiveButton("Overwrite", (d, w) -> writeActive())
-                    .setNeutralButton("Reload", (d, w) -> reloadDoc(active))
+                    .setNeutralButton("Revert", (d, w) -> doRevert(active))
                     .setNegativeButton("Cancel", null)
                     .show();
             } else {
@@ -1892,8 +1942,21 @@ public class MainActivity extends Activity {
         toast(sb.toString());
     }
 
-    private void reloadDoc(Doc d) {
+    private void revertFile(Doc d) {
         if (d == null || d.uri == null) { toast("No file on disk"); return; }
+        if (d.dirty && !d.content.isEmpty()) {
+            new AlertDialog.Builder(this)
+                .setTitle("Revert file")
+                .setMessage("Discard unsaved changes and reload " + d.name + "?")
+                .setPositiveButton("Revert", (di, w) -> doRevert(d))
+                .setNegativeButton("Cancel", null)
+                .show();
+            return;
+        }
+        doRevert(d);
+    }
+
+    private void doRevert(Doc d) {
         try {
             String[] data = readUriContent(d.uri);
             d.content = data[0];
@@ -1901,13 +1964,15 @@ public class MainActivity extends Activity {
             d.dirty = false;
             d.selStart = 0;
             d.selEnd = 0;
+            d.scrollY = 0;
+            if (!d.typeLocked) d.type = detectType(d.name, d.content);
             updateDocMeta(d);
             if (d == active) loadActive();
             else renderTabs();
             saveSession();
-            toast("Reloaded " + d.name);
+            toast("Reverted " + d.name);
         } catch (Exception e) {
-            toast(e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Could not reload file");
+            toast(e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Could not revert file");
         }
     }
 
@@ -2186,11 +2251,10 @@ public class MainActivity extends Activity {
 
     private void openFind() {
         findOpen = true;
-        searchBtn.color = cAccent;
-        searchBtn.invalidate();
         findBar.setVisibility(View.VISIBLE);
         findDivider.setVisibility(View.VISIBLE);
         updateCaseBtn();
+        updateTopBarState();
         int s = editor.getSelectionStart(), e = editor.getSelectionEnd();
         String t = editor.getText().toString();
         if (e > s && !t.substring(s, e).contains("\n")) findInput.setText(t.substring(s, e));
@@ -2201,10 +2265,9 @@ public class MainActivity extends Activity {
 
     private void closeFind() {
         findOpen = false;
-        searchBtn.color = cText;
-        searchBtn.invalidate();
         findBar.setVisibility(View.GONE);
         findDivider.setVisibility(View.GONE);
+        updateTopBarState();
         editor.requestFocus();
         updateCodeKeys();
     }
