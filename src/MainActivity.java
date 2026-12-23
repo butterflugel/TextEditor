@@ -3,10 +3,11 @@ package com.butterflugel.texteditor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.*;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
@@ -78,6 +79,7 @@ public class MainActivity extends Activity {
     class IconView extends View {
         final String kind;
         int color;
+        int iconDp = 22;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         IconView(String kind) { this(kind, true); }
         IconView(String kind, boolean register) {
@@ -91,8 +93,9 @@ public class MainActivity extends Activity {
             iconViews.remove(this);
         }
         protected void onDraw(Canvas canvas) {
-            float s = Math.min(getWidth(), getHeight()) / 24f;
-            canvas.translate((getWidth() - 24 * s) / 2f, (getHeight() - 24 * s) / 2f);
+            float size = dp(iconDp);
+            float s = size / 24f;
+            canvas.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
             canvas.scale(s, s);
             paint.setColor(color);
             paint.setStrokeWidth(2f);
@@ -116,11 +119,6 @@ public class MainActivity extends Activity {
                 p.arcTo(new RectF(3, 3, 21, 21), 0, 315);
                 p.moveTo(21, 3); p.lineTo(21, 9); p.lineTo(15, 9);
                 canvas.drawPath(p, paint);
-            } else if (kind.equals("history")) {
-                p.arcTo(new RectF(3, 3, 21, 21), 180, -315);
-                p.moveTo(3, 3); p.lineTo(3, 9); p.lineTo(9, 9);
-                p.moveTo(12, 8); p.lineTo(12, 12); p.lineTo(15, 14);
-                canvas.drawPath(p, paint);
             } else if (kind.equals("close")) {
                 paint.setStrokeWidth(2.2f);
                 canvas.drawLine(18, 6, 6, 18, paint);
@@ -134,113 +132,6 @@ public class MainActivity extends Activity {
             } else if (kind.equals("plus")) {
                 canvas.drawLine(12, 5, 12, 19, paint);
                 canvas.drawLine(5, 12, 19, 12, paint);
-            } else if (kind.equals("folder")) {
-                p.moveTo(3, 7); p.quadTo(3, 5, 5, 5); p.lineTo(9, 5); p.lineTo(11, 7);
-                p.lineTo(19, 7); p.quadTo(21, 7, 21, 9); p.lineTo(21, 18);
-                p.quadTo(21, 20, 19, 20); p.lineTo(5, 20); p.quadTo(3, 20, 3, 18);
-                p.close();
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("save") || kind.equals("saveAs")) {
-                p.moveTo(5, 3); p.lineTo(16, 3); p.lineTo(21, 8); p.lineTo(21, 19);
-                p.quadTo(21, 21, 19, 21); p.lineTo(5, 21); p.quadTo(3, 21, 3, 19);
-                p.lineTo(3, 5); p.quadTo(3, 3, 5, 3); p.close();
-                p.moveTo(7, 21); p.lineTo(7, 13); p.lineTo(17, 13); p.lineTo(17, 21);
-                p.moveTo(7, 3); p.lineTo(7, 8); p.lineTo(15, 8);
-                canvas.drawPath(p, paint);
-                if (kind.equals("saveAs")) {
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(cSurface);
-                    canvas.drawCircle(18, 18, 5.4f, paint);
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setColor(color);
-                    paint.setStrokeWidth(1.7f);
-                    canvas.drawCircle(18, 18, 5, paint);
-                    canvas.drawLine(15.9f, 20.1f, 20.1f, 15.9f, paint);
-                    canvas.drawLine(15.9f, 20.1f, 16.2f, 18.6f, paint);
-                    canvas.drawLine(15.9f, 20.1f, 17.4f, 19.8f, paint);
-                }
-            } else if (kind.equals("file")) {
-                p.moveTo(6, 3); p.lineTo(14, 3); p.lineTo(20, 9); p.lineTo(20, 19);
-                p.quadTo(20, 21, 18, 21); p.lineTo(6, 21); p.quadTo(4, 21, 4, 19);
-                p.lineTo(4, 5); p.quadTo(4, 3, 6, 3); p.close();
-                p.moveTo(14, 3); p.lineTo(14, 9); p.lineTo(20, 9);
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("trash")) {
-                p.moveTo(3, 6); p.lineTo(21, 6);
-                p.moveTo(9, 6); p.lineTo(9, 4.5f); p.quadTo(9, 3, 10.5f, 3);
-                p.lineTo(13.5f, 3); p.quadTo(15, 3, 15, 4.5f); p.lineTo(15, 6);
-                canvas.drawPath(p, paint);
-                canvas.drawRoundRect(new RectF(5, 7, 19, 21), 2, 2, paint);
-            } else if (kind.equals("copy")) {
-                canvas.drawRoundRect(new RectF(9, 9, 21, 21), 2, 2, paint);
-                p.moveTo(5, 15); p.lineTo(4, 15); p.quadTo(2, 15, 2, 13);
-                p.lineTo(2, 4); p.quadTo(2, 2, 4, 2); p.lineTo(13, 2);
-                p.quadTo(15, 2, 15, 4); p.lineTo(15, 5);
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("clip")) {
-                canvas.drawRoundRect(new RectF(8, 2, 16, 6), 1, 1, paint);
-                p.moveTo(16, 4); p.lineTo(18, 4); p.quadTo(20, 4, 20, 6);
-                p.lineTo(20, 20); p.quadTo(20, 22, 18, 22); p.lineTo(6, 22);
-                p.quadTo(4, 22, 4, 20); p.lineTo(4, 6); p.quadTo(4, 4, 6, 4);
-                p.lineTo(8, 4);
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("code")) {
-                p.moveTo(8, 6); p.lineTo(2, 12); p.lineTo(8, 18);
-                p.moveTo(16, 6); p.lineTo(22, 12); p.lineTo(16, 18);
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("wrap")) {
-                p.moveTo(3, 6); p.lineTo(21, 6);
-                p.moveTo(3, 12); p.lineTo(16, 12);
-                p.arcTo(new RectF(13, 12, 19, 18), -90, 180);
-                p.lineTo(11, 18);
-                p.moveTo(14, 15); p.lineTo(11, 18); p.lineTo(14, 21);
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("sun")) {
-                canvas.drawCircle(12, 12, 4, paint);
-                float[][] rays = {{12,2,12,4},{12,20,12,22},{4.9f,4.9f,6.3f,6.3f},
-                    {17.7f,17.7f,19.1f,19.1f},{2,12,4,12},{20,12,22,12},
-                    {4.9f,19.1f,6.3f,17.7f},{17.7f,6.3f,19.1f,4.9f}};
-                for (float[] r : rays) canvas.drawLine(r[0], r[1], r[2], r[3], paint);
-            } else if (kind.equals("moon")) {
-                p.moveTo(21, 12.8f);
-                p.arcTo(new RectF(3, 3, 21, 21), 5, 260);
-                p.quadTo(4, 16, 21, 12.8f);
-                p.close();
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("system")) {
-                paint.setStyle(Paint.Style.FILL);
-                p.arcTo(new RectF(3, 3, 21, 21), -90, 180);
-                p.close();
-                canvas.drawPath(p, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawCircle(12, 12, 9, paint);
-            } else if (kind.equals("undo")) {
-                p.moveTo(9, 14); p.lineTo(4, 9); p.lineTo(9, 4);
-                p.moveTo(4, 9); p.lineTo(14.5f, 9);
-                p.arcTo(new RectF(9, 9, 20, 20), -90, 180);
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("redo")) {
-                p.moveTo(15, 14); p.lineTo(20, 9); p.lineTo(15, 4);
-                p.moveTo(20, 9); p.lineTo(9.5f, 9);
-                p.arcTo(new RectF(4, 9, 15, 20), -90, -180);
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("goto")) {
-                p.moveTo(15, 10); p.lineTo(20, 15); p.lineTo(15, 20);
-                p.moveTo(4, 4); p.lineTo(4, 11);
-                p.arcTo(new RectF(4, 7, 12, 15), 180, -90);
-                p.lineTo(20, 15);
-                canvas.drawPath(p, paint);
-            } else if (kind.equals("list")) {
-                float[] ys = {6, 12, 18};
-                paint.setStyle(Paint.Style.FILL);
-                for (float y : ys) canvas.drawCircle(4, y, 1.3f, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                for (float y : ys) canvas.drawLine(9, y, 21, y, paint);
-            } else if (kind.equals("type")) {
-                p.moveTo(4, 7); p.lineTo(4, 4); p.lineTo(20, 4); p.lineTo(20, 7);
-                p.moveTo(12, 4); p.lineTo(12, 20);
-                p.moveTo(9, 20); p.lineTo(15, 20);
-                canvas.drawPath(p, paint);
             }
         }
     }
@@ -352,6 +243,8 @@ public class MainActivity extends Activity {
             applyTheme();
             renderTabs();
             scheduleHighlight();
+            if (drawer.getVisibility() == View.VISIBLE) buildDrawer();
+            if (rightPane.getVisibility() == View.VISIBLE) buildRightPane();
         }
     }
 
@@ -403,12 +296,12 @@ public class MainActivity extends Activity {
         TextView appTitle = new TextView(this);
         appTitle.setText("Text Editor");
         appTitle.setTextColor(0xFFFFFFFF);
-        appTitle.setTextSize(16);
+        appTitle.setTextSize(15);
         appTitle.setTypeface(null, Typeface.BOLD);
         TextView versionText = new TextView(this);
         versionText.setText(Version.NAME);
         versionText.setTextColor(0xFF9AA3B2);
-        versionText.setTextSize(13);
+        versionText.setTextSize(12);
         versionText.setGravity(Gravity.END);
         titleBar.addView(appTitle, new LinearLayout.LayoutParams(0, -2, 1f));
         titleBar.addView(versionText);
@@ -416,20 +309,24 @@ public class MainActivity extends Activity {
         topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        topBar.setPadding(dp(8), dp(4), dp(8), dp(4));
         IconView drawerBtn = new IconView("panelLeft");
+        drawerBtn.setTag("iconBtn");
         drawerBtn.setContentDescription("Open files panel");
         titleText = new TextView(this);
         titleText.setTextSize(16);
         titleText.setTypeface(null, Typeface.BOLD);
         titleText.setSingleLine(true);
         titleText.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        titleText.setPadding(dp(6), 0, dp(6), 0);
+        titleText.setPadding(dp(8), 0, dp(8), 0);
         searchBtn = new IconView("search");
+        searchBtn.setTag("iconBtn");
         searchBtn.setContentDescription("Find and replace");
         previewBtn = new IconView("play");
+        previewBtn.setTag("iconBtn");
         previewBtn.setContentDescription("Preview");
         IconView menuBtn = new IconView("panelRight");
+        menuBtn.setTag("iconBtn");
         menuBtn.setContentDescription("Open actions panel");
         topBar.addView(drawerBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         topBar.addView(titleText, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -450,9 +347,10 @@ public class MainActivity extends Activity {
         mainCol.addView(tabDivider, lp(-1, Math.max(1, dp(1))));
         findBar = new LinearLayout(this);
         findBar.setOrientation(LinearLayout.VERTICAL);
-        findBar.setPadding(dp(10), dp(8), dp(10), dp(8));
+        findBar.setPadding(dp(12), dp(8), dp(12), dp(8));
         findBar.setVisibility(View.GONE);
         LinearLayout fr = new LinearLayout(this);
+        fr.setGravity(Gravity.CENTER_VERTICAL);
         findInput = makeInput("Find");
         findCount = new TextView(this);
         findCount.setTextSize(12);
@@ -460,23 +358,25 @@ public class MainActivity extends Activity {
         IconView prevM = findIcon("up");
         IconView nextM = findIcon("down");
         IconView closeF = findIcon("close");
-        fr.addView(findInput, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        fr.addView(findCount, new LinearLayout.LayoutParams(dp(56), dp(42)));
+        LinearLayout.LayoutParams fip = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        fip.setMargins(0, 0, dp(4), 0);
+        fr.addView(findInput, fip);
+        fr.addView(findCount, new LinearLayout.LayoutParams(dp(52), dp(40)));
         fr.addView(prevM, iconLp());
         fr.addView(nextM, iconLp());
         fr.addView(closeF, iconLp());
         findBar.addView(fr);
         LinearLayout rr = new LinearLayout(this);
+        rr.setGravity(Gravity.CENTER_VERTICAL);
         rr.setPadding(0, dp(6), 0, 0);
         replaceInput = makeInput("Replace with");
         Button repBtn = smallBtn("Replace", false);
         Button repAllBtn = smallBtn("Replace all", true);
-        LinearLayout.LayoutParams rip = new LinearLayout.LayoutParams(0, dp(42), 1f);
-        rip.setMargins(0, 0, dp(2), 0);
-        LinearLayout.LayoutParams rbp = new LinearLayout.LayoutParams(dp(86), dp(42));
-        rbp.setMargins(dp(2), 0, dp(2), 0);
-        LinearLayout.LayoutParams rap = new LinearLayout.LayoutParams(dp(104), dp(42));
-        rap.setMargins(dp(2), 0, 0, 0);
+        LinearLayout.LayoutParams rip = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        rip.setMargins(0, 0, dp(4), 0);
+        LinearLayout.LayoutParams rbp = new LinearLayout.LayoutParams(dp(88), dp(40));
+        rbp.setMargins(0, 0, dp(4), 0);
+        LinearLayout.LayoutParams rap = new LinearLayout.LayoutParams(dp(104), dp(40));
         rr.addView(replaceInput, rip);
         rr.addView(repBtn, rbp);
         rr.addView(repAllBtn, rap);
@@ -512,7 +412,7 @@ public class MainActivity extends Activity {
         mainCol.addView(statusDivider, lp(-1, Math.max(1, dp(1))));
         statusBar = new LinearLayout(this);
         statusBar.setOrientation(LinearLayout.HORIZONTAL);
-        statusBar.setPadding(dp(16), dp(6), dp(16), dp(6));
+        statusBar.setPadding(dp(16), dp(8), dp(16), dp(8));
         posText = new TextView(this);
         posText.setTextSize(12);
         statsText = new TextView(this);
@@ -534,33 +434,37 @@ public class MainActivity extends Activity {
         previewBar = new LinearLayout(this);
         previewBar.setOrientation(LinearLayout.HORIZONTAL);
         previewBar.setGravity(Gravity.CENTER_VERTICAL);
-        previewBar.setPadding(dp(16), dp(8), dp(10), dp(8));
+        previewBar.setPadding(dp(16), dp(8), dp(12), dp(8));
         previewTitle = new TextView(this);
         previewTitle.setTextSize(14);
         previewTitle.setTypeface(null, Typeface.BOLD);
         previewTitle.setSingleLine(true);
         previewTitle.setEllipsize(TextUtils.TruncateAt.END);
         reloadBtn = new IconView("reload");
+        reloadBtn.iconDp = 18;
         reloadBtn.setContentDescription("Reload preview");
         closePreviewBtn = new IconView("close");
+        closePreviewBtn.iconDp = 18;
         closePreviewBtn.setContentDescription("Close preview");
         previewBar.addView(previewTitle, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(40), dp(40));
         cp.setMargins(dp(8), 0, 0, 0);
         previewBar.addView(reloadBtn, cp);
-        LinearLayout.LayoutParams cp2 = new LinearLayout.LayoutParams(dp(42), dp(42));
+        LinearLayout.LayoutParams cp2 = new LinearLayout.LayoutParams(dp(40), dp(40));
         cp2.setMargins(dp(8), 0, 0, 0);
         previewBar.addView(closePreviewBtn, cp2);
         previewBox.addView(previewBar, lp(-1, -2));
         previewNotice = new LinearLayout(this);
         previewNotice.setOrientation(LinearLayout.HORIZONTAL);
         previewNotice.setGravity(Gravity.CENTER_VERTICAL);
-        previewNotice.setPadding(dp(16), dp(8), dp(10), dp(8));
+        previewNotice.setPadding(dp(16), dp(10), dp(12), dp(10));
         previewNotice.setVisibility(View.GONE);
         previewNoticeText = new TextView(this);
         previewNoticeText.setTextSize(13);
         Button chooseFolderBtn = smallBtn("Choose folder", false);
-        previewNotice.addView(previewNoticeText, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
+        np.setMargins(0, 0, dp(8), 0);
+        previewNotice.addView(previewNoticeText, np);
         previewNotice.addView(chooseFolderBtn);
         previewBox.addView(previewNotice, lp(-1, -2));
         preview = new WebView(this);
@@ -676,12 +580,14 @@ public class MainActivity extends Activity {
 
     private IconView findIcon(String kind) {
         IconView iv = new IconView(kind);
+        iv.iconDp = 18;
         iv.setTag("findBtn");
+        iv.setContentDescription(kind.equals("up") ? "Previous match" : kind.equals("down") ? "Next match" : "Close find bar");
         return iv;
     }
 
     private LinearLayout.LayoutParams iconLp() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(42), dp(42));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(40), dp(40));
         p.setMargins(dp(2), 0, dp(2), 0);
         return p;
     }
@@ -701,7 +607,7 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setPadding(dp(18), dp(22), dp(18), dp(22));
+        inner.setPadding(dp(20), dp(16), dp(20), dp(24));
         sv.addView(inner);
         pane.addView(sv, new LinearLayout.LayoutParams(-1, -1));
     }
@@ -798,11 +704,14 @@ public class MainActivity extends Activity {
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.HORIZONTAL);
             tab.setGravity(Gravity.CENTER_VERTICAL);
-            tab.setPadding(dp(12), dp(7), dp(3), dp(7));
+            tab.setPadding(dp(12), dp(8), dp(6), dp(8));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(d == active ? cBg : 0);
             bg.setCornerRadii(new float[]{dp(10), dp(10), dp(10), dp(10), 0, 0, 0, 0});
-            tab.setBackground(bg);
+            GradientDrawable mask = new GradientDrawable();
+            mask.setColor(0xFFFFFFFF);
+            mask.setCornerRadii(new float[]{dp(10), dp(10), dp(10), dp(10), 0, 0, 0, 0});
+            tab.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor()), bg, mask));
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
             tp.setMargins(0, 0, dp(4), 0);
             tp.gravity = Gravity.BOTTOM;
@@ -820,6 +729,7 @@ public class MainActivity extends Activity {
             label.setMaxWidth(dp(150));
             label.setEllipsize(TextUtils.TruncateAt.END);
             IconView close = new IconView("close", false);
+            close.iconDp = 14;
             close.color = cMuted;
             close.setContentDescription("Close " + d.name);
             tab.addView(dot);
@@ -830,10 +740,11 @@ public class MainActivity extends Activity {
             tabStrip.addView(tab, tp);
         }
         IconView plus = new IconView("plus", false);
+        plus.iconDp = 20;
         plus.color = cMuted;
         plus.setContentDescription("New file");
         plus.setOnClickListener(v -> addDoc(newDoc(uniqueName("untitled", "txt"), "", false)));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(36), dp(36));
         pp.gravity = Gravity.BOTTOM;
         tabStrip.addView(plus, pp);
     }
@@ -1018,14 +929,73 @@ public class MainActivity extends Activity {
             span(e, t, "#[^\\n]*", cCom);
             return;
         }
+        if (type.equals("ini")) {
+            span(e, t, "(?m)^\\s*\\[[^\\]\\n]+\\]", cTag);
+            span(e, t, "(?m)^\\s*[A-Za-z_][\\w.-]*(?=\\s*[=:])", cKw);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            span(e, t, "\\b\\d+(\\.\\d+)?\\b", cNum);
+            span(e, t, "(?m)[#;][^\\n]*", cCom);
+            return;
+        }
+        if (type.equals("make")) {
+            span(e, t, "(?m)^[A-Za-z0-9_./%+-]+(?=\\s*:(?!=))", cTag);
+            span(e, t, "\\$[({][^)}]*[)}]|\\$[@<^?*%]", cNum);
+            span(e, t, "\\b(ifeq|ifneq|ifdef|ifndef|else|endif|include|define|endef|export|unexport|override|vpath)\\b", cKw);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            span(e, t, "#[^\\n]*", cCom);
+            return;
+        }
+        if (type.equals("docker")) {
+            span(e, t, "(?im)^\\s*(FROM|RUN|CMD|LABEL|MAINTAINER|EXPOSE|ENV|ADD|COPY|ENTRYPOINT|VOLUME|USER|WORKDIR|ARG|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL)\\b", cKw);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            span(e, t, "\\$\\{?[A-Za-z_]\\w*\\}?", cTag);
+            span(e, t, "(?m)^\\s*#[^\\n]*", cCom);
+            return;
+        }
+        if (type.equals("diff")) {
+            span(e, t, "(?m)^\\+[^\\n]*", cStr);
+            span(e, t, "(?m)^-[^\\n]*", cRed);
+            span(e, t, "(?m)^@@[^\\n]*", cTag);
+            span(e, t, "(?m)^(diff|index|---|\\+\\+\\+)[^\\n]*", cCom);
+            return;
+        }
         span(e, t, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
         span(e, t, keywordsFor(type), cKw);
-        span(e, t, "\\b\\d+(\\.\\d+)?[fFlLuU]*\\b", cNum);
+        span(e, t, "\\b0[xX][0-9a-fA-F]+\\b|\\b\\d+(\\.\\d+)?[fFlLuU]*\\b", cNum);
         if (type.equals("json")) span(e, t, "\"[^\"]+\"(?=\\s*:)", cTag);
-        if (type.equals("py") || type.equals("sh")) span(e, t, "#[^\\n]*", cCom);
-        else span(e, t, "/\\*[\\s\\S]*?\\*/|//[^\\n]*", cCom);
         if (type.equals("sh")) span(e, t, "\\$\\{?[a-zA-Z_]\\w*\\}?|\\$[0-9@#?]", cTag);
         if (type.equals("py")) span(e, t, "@[a-zA-Z_]\\w*", cTag);
+        if (type.equals("perl")) span(e, t, "[$@%][a-zA-Z_]\\w*", cTag);
+        if (type.equals("ruby")) span(e, t, ":[a-zA-Z_]\\w*|@{1,2}[a-zA-Z_]\\w*", cTag);
+        if (type.equals("powershell")) span(e, t, "\\$\\{?[\\w:]+\\}?", cTag);
+        if (type.equals("bat")) {
+            span(e, t, "%[\\w~]+%|%%[\\w~]+", cTag);
+            span(e, t, "(?m)^\\s*:\\w+", cTag);
+        }
+        if (type.equals("graphql")) span(e, t, "\\$[a-zA-Z_]\\w*", cTag);
+        if (type.equals("elixir")) span(e, t, ":[a-zA-Z_]\\w*|@[a-zA-Z_]\\w*", cTag);
+        if (type.equals("clojure")) span(e, t, ":[a-zA-Z_][\\w-]*", cTag);
+        if (type.equals("rust")) span(e, t, "\\b[a-zA-Z_]\\w*!(?!=)", cTag);
+        if (type.equals("asm")) span(e, t, "(?m)^[A-Za-z_.][\\w.]*:", cTag);
+        if (type.equals("hcl")) span(e, t, "\\b(var|local|module|data|count|each)\\.[\\w-]+", cTag);
+        span(e, t, commentsFor(type), cCom);
+    }
+
+    private String commentsFor(String type) {
+        switch (type) {
+            case "py": case "sh": case "ruby": case "perl": case "r": case "elixir":
+            case "powershell": case "graphql":
+                return "#[^\\n]*";
+            case "hcl": return "#[^\\n]*|//[^\\n]*";
+            case "lua": return "--\\[\\[[\\s\\S]*?\\]\\]|--[^\\n]*";
+            case "haskell": return "\\{-[\\s\\S]*?-\\}|--[^\\n]*";
+            case "clojure": return ";[^\\n]*";
+            case "sql": return "--[^\\n]*|/\\*[\\s\\S]*?\\*/";
+            case "fsharp": return "\\(\\*[\\s\\S]*?\\*\\)|//[^\\n]*";
+            case "bat": return "(?im)^\\s*(rem\\b|::)[^\\n]*";
+            case "asm": return ";[^\\n]*|#[^\\n]*";
+            default: return "/\\*[\\s\\S]*?\\*/|//[^\\n]*";
+        }
     }
 
     private String keywordsFor(String type) {
@@ -1038,6 +1008,63 @@ public class MainActivity extends Activity {
                 return "(?i)\\b(select|from|where|insert|into|values|update|set|delete|create|table|drop|alter|add|primary|key|foreign|references|join|left|right|inner|outer|on|group|by|order|having|limit|offset|as|and|or|not|null|is|in|like|between|exists|case|when|then|else|end|distinct|union|all|count|sum|avg|max|min|index|view|begin|commit|rollback)\\b";
             case "sh":
                 words = "if|then|else|elif|fi|for|while|until|do|done|case|esac|function|return|exit|echo|printf|read|local|export|source|set|shift|test|in";
+                break;
+            case "go":
+                words = "package|import|func|return|if|else|for|range|switch|case|default|break|continue|go|defer|chan|select|map|struct|interface|type|const|var|nil|true|false|make|new|len|cap|append|copy|delete|panic|recover|fallthrough|goto|byte|rune|string|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|uintptr|float32|float64|bool|error";
+                break;
+            case "rust":
+                words = "fn|let|mut|const|static|struct|enum|impl|trait|pub|use|mod|crate|self|Self|super|match|if|else|for|while|loop|break|continue|return|move|ref|as|in|where|dyn|unsafe|async|await|type|Box|Vec|String|Option|Result|Some|None|Ok|Err|true|false|u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64|bool|char|str";
+                break;
+            case "ruby":
+                words = "def|end|class|module|if|elsif|else|unless|while|until|for|in|do|begin|rescue|ensure|raise|return|yield|then|case|when|require|require_relative|include|extend|attr_accessor|attr_reader|attr_writer|puts|print|nil|true|false|self|super|lambda|proc|new|and|or|not|defined|block_given|loop|each|map|select|reject";
+                break;
+            case "swift":
+                words = "func|let|var|class|struct|enum|protocol|extension|import|return|if|else|guard|for|while|repeat|switch|case|default|break|continue|in|where|do|try|catch|throw|throws|defer|init|deinit|self|super|nil|true|false|public|private|internal|fileprivate|open|static|final|override|mutating|weak|unowned|lazy|some|any|async|await|actor|typealias|associatedtype|as|is|print|Int|Double|String|Bool|Array|Dictionary|Optional";
+                break;
+            case "dart":
+                words = "import|export|library|part|class|abstract|extends|implements|with|mixin|enum|void|int|double|num|String|bool|var|final|const|static|late|dynamic|Future|Stream|async|await|yield|if|else|for|while|do|switch|case|default|break|continue|return|try|catch|finally|throw|rethrow|new|this|super|null|true|false|factory|operator|get|set|required|typedef|print|List|Map|Set";
+                break;
+            case "lua":
+                words = "function|end|local|if|then|else|elseif|for|while|do|repeat|until|return|break|in|and|or|not|nil|true|false|goto|print|pairs|ipairs|require|table|string|math";
+                break;
+            case "perl":
+                words = "my|our|local|sub|if|elsif|else|unless|while|until|for|foreach|do|last|next|redo|return|use|require|package|print|printf|say|die|warn|chomp|push|pop|shift|unshift|keys|values|each|map|grep|sort|join|split|defined|undef|eval|BEGIN|END";
+                break;
+            case "r":
+                words = "function|if|else|for|while|repeat|break|next|return|in|TRUE|FALSE|NULL|NA|Inf|NaN|library|require|source|print|paste|paste0|list|data.frame|matrix|vector|factor|apply|sapply|lapply|tapply|switch|tryCatch|stop|warning|message";
+                break;
+            case "scala":
+                words = "def|val|var|class|object|trait|extends|with|import|package|if|else|for|while|do|match|case|yield|return|new|this|super|override|abstract|final|sealed|implicit|lazy|type|try|catch|finally|throw|throws|null|true|false|Option|Some|None|List|Seq|Map|Set|String|Int|Double|Boolean|Unit|Any|AnyRef|Nothing";
+                break;
+            case "groovy":
+                words = "def|class|interface|trait|extends|implements|import|package|if|else|for|while|switch|case|default|break|continue|return|try|catch|finally|throw|throws|new|this|super|null|true|false|static|final|abstract|public|private|protected|void|in|as|instanceof|assert|String|List|Map";
+                break;
+            case "powershell":
+                return "(?i)\\b(function|param|begin|process|end|if|elseif|else|switch|for|foreach|while|do|until|break|continue|return|exit|try|catch|finally|throw|trap|filter|in|not|and|or|xor|Write-Host|Write-Output|Write-Error|Write-Warning|New-Object|Import-Module|Export-ModuleMember|Set-Variable|Get-Content|Set-Content|true|false)\\b";
+            case "bat":
+                return "(?i)\\b(echo|set|setlocal|endlocal|if|else|for|in|do|goto|call|exit|pause|shift|start|cd|md|rd|del|copy|move|ren|type|not|exist|defined|errorlevel|equ|neq|lss|leq|gtr|geq)\\b";
+            case "graphql":
+                words = "query|mutation|subscription|fragment|on|schema|type|interface|union|enum|input|scalar|extend|implements|directive|true|false|null|String|Int|Float|Boolean|ID";
+                break;
+            case "proto":
+                words = "syntax|package|import|option|message|service|rpc|returns|enum|oneof|map|repeated|optional|required|reserved|extend|stream|true|false|double|float|int32|int64|uint32|uint64|sint32|sint64|fixed32|fixed64|sfixed32|sfixed64|bool|string|bytes";
+                break;
+            case "elixir":
+                words = "def|defp|defmodule|defmacro|defstruct|defprotocol|defimpl|do|end|if|else|unless|cond|case|when|with|for|fn|receive|after|rescue|catch|try|raise|throw|import|alias|require|use|nil|true|false|and|or|not|in|quote|unquote|spawn|send|self|IO|Enum|Map|String";
+                break;
+            case "haskell":
+                words = "module|where|import|data|type|newtype|class|instance|deriving|do|let|in|case|of|if|then|else|otherwise|True|False|Nothing|Just|Left|Right|return|pure|undefined|error|show|read|print|putStrLn|Int|Integer|String|Bool|Char|Float|Double|Maybe|Either|IO";
+                break;
+            case "clojure":
+                words = "def|defn|defmacro|defonce|defmulti|defmethod|defprotocol|defrecord|deftype|let|letfn|if|when|cond|condp|case|do|fn|loop|recur|doseq|dotimes|for|while|try|catch|finally|throw|quote|ns|require|use|import|nil|true|false";
+                break;
+            case "fsharp":
+                words = "let|mutable|rec|fun|function|match|with|if|then|elif|else|for|while|do|done|begin|end|module|namespace|open|type|member|static|abstract|override|interface|inherit|new|try|finally|raise|yield|return|val|of|when|as|in|upcast|downcast|true|false|null|unit|async";
+                break;
+            case "asm":
+                return "(?i)\\b(section|segment|global|extern|db|dw|dd|dq|resb|resw|resd|resq|equ|times|align|bits|use16|use32|use64|mov|add|sub|mul|div|inc|dec|cmp|jmp|je|jne|jz|jnz|jg|jl|jge|jle|call|ret|push|pop|lea|int|nop|xor|or|and|test|shl|shr)\\b";
+            case "hcl":
+                words = "resource|data|variable|output|module|provider|terraform|locals|backend|required_providers|required_version|source|version|count|for_each|depends_on|lifecycle|true|false|null";
                 break;
             case "java": case "kt": case "c": case "cpp": case "cs":
                 words = "public|private|protected|static|final|void|int|long|double|float|boolean|bool|char|byte|short|class|interface|enum|extends|implements|new|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|throws|import|package|namespace|using|struct|union|typedef|const|unsigned|signed|virtual|override|abstract|fun|val|var|object|companion|when|is|in|as|this|super|null|true|false|String|async|await|internal|sealed|data|init|sizeof|auto|template|typename|nullptr|foreach|get|set";
@@ -1053,6 +1080,29 @@ public class MainActivity extends Activity {
         while (m.find()) {
             e.setSpan(new ForegroundColorSpan(color), m.start(), m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+    }
+
+    private int rippleColor() {
+        return (cText & 0x00FFFFFF) | 0x1E000000;
+    }
+
+    private Drawable rowRipple() {
+        return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, new ColorDrawable(0xFFFFFFFF));
+    }
+
+    private Drawable ovalRipple(Drawable content) {
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.OVAL);
+        mask.setColor(0xFFFFFFFF);
+        return new RippleDrawable(ColorStateList.valueOf(rippleColor()), content, mask);
+    }
+
+    private Drawable btnBg(int fill, int stroke) {
+        GradientDrawable content = round(fill, stroke, 10);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setCornerRadius(dp(10));
+        mask.setColor(0xFFFFFFFF);
+        return new RippleDrawable(ColorStateList.valueOf(rippleColor()), content, mask);
     }
 
     private void applyTheme() {
@@ -1109,25 +1159,30 @@ public class MainActivity extends Activity {
             else if ("danger".equals(iv.getTag())) iv.color = cRed;
             else if ("muted".equals(iv.getTag()) || "findBtn".equals(iv.getTag())) iv.color = cMuted;
             else iv.color = cText;
-            if ("findBtn".equals(iv.getTag())) iv.setBackground(round(cSurface2, cBorder, 10));
+            if ("findBtn".equals(iv.getTag())) {
+                iv.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor()),
+                        round(cSurface2, cBorder, 10), btnMask()));
+            } else if ("iconBtn".equals(iv.getTag())) {
+                iv.setBackground(ovalRipple(null));
+            }
             iv.invalidate();
         }
         GradientDrawable reloadBg = new GradientDrawable();
         reloadBg.setShape(GradientDrawable.OVAL);
         reloadBg.setColor(cSurface2);
         reloadBg.setStroke(dp(1), cBorder);
-        reloadBtn.setBackground(reloadBg);
+        reloadBtn.setBackground(ovalRipple(reloadBg));
         GradientDrawable closeBg = new GradientDrawable();
         closeBg.setShape(GradientDrawable.OVAL);
         closeBg.setColor(cAccent);
-        closePreviewBtn.setBackground(closeBg);
+        closePreviewBtn.setBackground(ovalRipple(closeBg));
         for (Button b : normalBtns) {
             b.setTextColor(cText);
-            b.setBackground(round(cSurface2, cBorder, 10));
+            b.setBackground(btnBg(cSurface2, cBorder));
         }
         for (Button b : accentBtns) {
             b.setTextColor(cAccentInk);
-            b.setBackground(round(cAccent, cAccent, 10));
+            b.setBackground(btnBg(cAccent, cAccent));
         }
         getWindow().setStatusBarColor(0xFF000000);
         getWindow().setNavigationBarColor(cSurface);
@@ -1137,6 +1192,13 @@ public class MainActivity extends Activity {
         else flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
         editor.invalidate();
+    }
+
+    private GradientDrawable btnMask() {
+        GradientDrawable mask = new GradientDrawable();
+        mask.setCornerRadius(dp(10));
+        mask.setColor(0xFFFFFFFF);
+        return mask;
     }
 
     private GradientDrawable round(int fill, int stroke, int radius) {
@@ -1186,11 +1248,12 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, 0, 0, dp(4));
         TextView dot = new TextView(this);
         dot.setText(active.dirty ? "●" : "○");
         dot.setTextSize(13);
         dot.setTextColor(active.dirty ? cAmber : cMuted);
-        dot.setPadding(0, 0, dp(8), 0);
+        dot.setPadding(0, 0, dp(10), 0);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView name = new TextView(this);
@@ -1204,6 +1267,7 @@ public class MainActivity extends Activity {
         meta.setText(active.type.toUpperCase() + (active.dirty ? "  ·  Unsaved changes" : "  ·  Saved"));
         meta.setTextSize(12);
         meta.setTextColor(cMuted);
+        meta.setPadding(0, dp(2), 0, 0);
         col.addView(name);
         col.addView(meta);
         row.addView(dot);
@@ -1217,10 +1281,10 @@ public class MainActivity extends Activity {
         paneScroll(drawer, inner);
         addActiveHeader(inner);
         inner.addView(sectionLabel("FILE"));
-        View newBtn = paneRow("New file", "plus", null);
-        View openBtn = paneRow("Open file", "folder", null);
-        View saveBtn = paneRow("Save", "save", active == null || !active.dirty ? "muted" : null);
-        View saveAsBtn = paneRow("Save as", "saveAs", null);
+        View newBtn = paneRow("New file", null);
+        View openBtn = paneRow("Open file", null);
+        View saveBtn = paneRow("Save", active == null || !active.dirty ? "muted" : null);
+        View saveAsBtn = paneRow("Save as", null);
         inner.addView(newBtn);
         inner.addView(openBtn);
         inner.addView(saveBtn);
@@ -1236,16 +1300,16 @@ public class MainActivity extends Activity {
             empty.setText("Files you open will appear here");
             empty.setTextSize(13);
             empty.setTextColor(cMuted);
-            empty.setPadding(0, dp(6), 0, dp(6));
+            empty.setPadding(0, dp(2), 0, dp(6));
             inner.addView(empty);
         }
         for (final String[] r : recents) {
-            View b = paneRow(r[1], "file", null);
+            View b = paneRow(r[1], null);
             b.setOnClickListener(v -> { closePanes(); openUri(Uri.parse(r[0])); });
             inner.addView(b);
         }
         if (!recents.isEmpty()) {
-            View clearHist = paneRow("Clear history", "history", "danger");
+            View clearHist = paneRow("Clear history", "danger");
             clearHist.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Clear history")
                 .setMessage("Remove all recent files from this list? Open files are not affected.")
@@ -1259,13 +1323,13 @@ public class MainActivity extends Activity {
         }
         inner.addView(sectionLabel("SETTINGS"));
         addThemeSlider(inner);
-        inner.addView(settingRow("Word wrap", wrap ? "On" : "Off", "wrap", () -> {
+        inner.addView(settingRow("Word wrap", wrap ? "On" : "Off", () -> {
             wrap = !wrap;
             prefs.edit().putBoolean("wrap", wrap).apply();
             updateEditorWidth();
             buildDrawer();
         }));
-        inner.addView(settingRow("Line numbers", showLines ? "On" : "Off", "list", () -> {
+        inner.addView(settingRow("Line numbers", showLines ? "On" : "Off", () -> {
             showLines = !showLines;
             prefs.edit().putBoolean("lines", showLines).apply();
             applyEditorPadding();
@@ -1273,14 +1337,14 @@ public class MainActivity extends Activity {
             editor.invalidate();
             buildDrawer();
         }));
-        inner.addView(settingRow("Syntax colors", highlight ? "On" : "Off", "code", () -> {
+        inner.addView(settingRow("Syntax colors", highlight ? "On" : "Off", () -> {
             highlight = !highlight;
             prefs.edit().putBoolean("highlight", highlight).apply();
             scheduleHighlight();
             buildDrawer();
         }));
-        LinearLayout fontRow = sliderHeader("Font size", fontSize + "sp", "type");
-        final TextView fontValue = (TextView) fontRow.getChildAt(2);
+        LinearLayout fontRow = sliderHeader("Font size", fontSize + "sp");
+        final TextView fontValue = (TextView) fontRow.getChildAt(1);
         inner.addView(fontRow);
         SeekBar fontSlider = makeSlider(11, fontSize - 11);
         fontSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -1301,26 +1365,21 @@ public class MainActivity extends Activity {
         });
     }
 
-    private LinearLayout sliderHeader(String label, String value, String iconKind) {
+    private LinearLayout sliderHeader(String label, String value) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(11), 0, dp(2));
-        IconView icon = new IconView(iconKind);
-        icon.setTag("muted");
-        icon.color = cMuted;
-        icon.setClickable(false);
+        row.setMinimumHeight(dp(40));
+        row.setPadding(0, dp(8), 0, 0);
         TextView l = new TextView(this);
         l.setText(label);
-        l.setTextSize(14);
+        l.setTextSize(15);
         l.setTextColor(cText);
-        l.setPadding(dp(10), 0, 0, 0);
         TextView v = new TextView(this);
         v.setText(value);
-        v.setTextSize(14);
+        v.setTextSize(13);
         v.setTextColor(cMuted);
         v.setGravity(Gravity.END);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
         row.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(v);
         return row;
@@ -1331,31 +1390,16 @@ public class MainActivity extends Activity {
         sb.setMax(max);
         sb.setProgress(progress);
         sb.setThumbOffset(0);
-        sb.setPadding(dp(14), dp(4), dp(14), dp(8));
+        sb.setPadding(dp(14), dp(6), dp(14), dp(10));
         sb.getProgressDrawable().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
         if (sb.getThumb() != null) sb.getThumb().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
         return sb;
     }
 
     private void addThemeSlider(LinearLayout box) {
-        LinearLayout row = sliderHeader("Theme", themeName(), themeMode == 1 ? "sun" : themeMode == 2 ? "moon" : "system");
-        final TextView value = (TextView) row.getChildAt(2);
+        LinearLayout row = sliderHeader("Theme", themeName());
+        final TextView value = (TextView) row.getChildAt(1);
         box.addView(row);
-        LinearLayout icons = new LinearLayout(this);
-        icons.setOrientation(LinearLayout.HORIZONTAL);
-        icons.setPadding(dp(4), dp(4), dp(4), 0);
-        String[] kinds = {"system", "sun", "moon"};
-        for (int i = 0; i < 3; i++) {
-            LinearLayout cell = new LinearLayout(this);
-            cell.setGravity(i == 0 ? Gravity.START : i == 1 ? Gravity.CENTER : Gravity.END);
-            IconView iv = new IconView(kinds[i]);
-            iv.setTag(themeMode == i ? null : "muted");
-            iv.color = themeMode == i ? cAccent : cMuted;
-            iv.setClickable(false);
-            cell.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
-            icons.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
-        }
-        box.addView(icons);
         SeekBar slider = makeSlider(2, themeMode);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
@@ -1374,7 +1418,7 @@ public class MainActivity extends Activity {
         box.addView(slider);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.HORIZONTAL);
-        labels.setPadding(dp(4), 0, dp(4), dp(6));
+        labels.setPadding(dp(4), 0, dp(4), dp(4));
         String[] names = {"System", "Day", "Night"};
         int[] gravities = {Gravity.START, Gravity.CENTER, Gravity.END};
         for (int i = 0; i < 3; i++) {
@@ -1398,9 +1442,9 @@ public class MainActivity extends Activity {
         paneScroll(rightPane, inner);
         addActiveHeader(inner);
         inner.addView(sectionLabel("EDIT"));
-        View undoBtn = paneRow("Undo", "undo", null);
-        View redoBtn = paneRow("Redo", "redo", null);
-        View gotoBtn = paneRow("Go to line", "goto", null);
+        View undoBtn = paneRow("Undo", null);
+        View redoBtn = paneRow("Redo", null);
+        View gotoBtn = paneRow("Go to line", null);
         inner.addView(undoBtn);
         inner.addView(redoBtn);
         inner.addView(gotoBtn);
@@ -1408,10 +1452,10 @@ public class MainActivity extends Activity {
         redoBtn.setOnClickListener(v -> { closePanes(); editor.requestFocus(); editor.onTextContextMenuItem(android.R.id.redo); });
         gotoBtn.setOnClickListener(v -> { closePanes(); goToLine(); });
         inner.addView(sectionLabel("FILE"));
-        View dupBtn = paneRow("Duplicate", "copy", null);
-        View copyBtn = paneRow("Copy all", "clip", null);
-        View clearBtn = paneRow("Clear", "trash", "danger");
-        View closeBtn = paneRow("Close file", "close", "danger");
+        View dupBtn = paneRow("Duplicate", null);
+        View copyBtn = paneRow("Copy all", null);
+        View clearBtn = paneRow("Clear", "danger");
+        View closeBtn = paneRow("Close file", "danger");
         inner.addView(dupBtn);
         inner.addView(copyBtn);
         inner.addView(clearBtn);
@@ -1422,50 +1466,42 @@ public class MainActivity extends Activity {
         closeBtn.setOnClickListener(v -> { closePanes(); closeDoc(active); });
     }
 
-    private View settingRow(String label, String value, String iconKind, Runnable action) {
+    private View settingRow(String label, String value, Runnable action) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(11), 0, dp(11));
-        IconView icon = new IconView(iconKind);
-        icon.setTag("muted");
-        icon.color = cMuted;
-        icon.setClickable(false);
+        row.setMinimumHeight(dp(48));
+        row.setBackground(rowRipple());
+        row.setContentDescription(label + ", " + value);
         TextView l = new TextView(this);
         l.setText(label);
-        l.setTextSize(14);
+        l.setTextSize(15);
         l.setTextColor(cText);
-        l.setPadding(dp(10), 0, 0, 0);
         TextView v = new TextView(this);
         v.setText(value);
-        v.setTextSize(14);
+        v.setTextSize(13);
         v.setTextColor(cMuted);
         v.setGravity(Gravity.END);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
         row.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(v);
         row.setOnClickListener(x -> action.run());
         return row;
     }
 
-    private View paneRow(String text, String iconKind, String state) {
+    private View paneRow(String text, String state) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(11), 0, dp(11));
-        IconView icon = new IconView(iconKind);
-        icon.setTag("danger".equals(state) ? "danger" : "muted");
-        icon.color = "danger".equals(state) ? cRed : cMuted;
-        icon.setClickable(false);
+        row.setMinimumHeight(dp(48));
+        row.setBackground(rowRipple());
+        row.setContentDescription(text);
         TextView label = new TextView(this);
         label.setText(text);
         label.setTextSize(15);
         label.setTextColor("danger".equals(state) ? cRed : "muted".equals(state) ? cMuted : cText);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
-        label.setPadding(dp(10), 0, 0, 0);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(label, new LinearLayout.LayoutParams(-1, -2));
         return row;
     }
 
@@ -1474,8 +1510,9 @@ public class MainActivity extends Activity {
         t.setText(text);
         t.setTextSize(11);
         t.setTypeface(null, Typeface.BOLD);
+        t.setLetterSpacing(0.08f);
         t.setTextColor(cMuted);
-        t.setPadding(0, dp(24), 0, dp(4));
+        t.setPadding(0, dp(22), 0, dp(6));
         return t;
     }
 
@@ -1689,16 +1726,19 @@ public class MainActivity extends Activity {
         switch (extOf(path)) {
             case "css": return "text/css";
             case "js": case "mjs": return "text/javascript";
-            case "json": return "application/json";
+            case "json": case "map": return "application/json";
             case "html": case "htm": return "text/html";
             case "png": return "image/png";
             case "jpg": case "jpeg": return "image/jpeg";
             case "gif": return "image/gif";
             case "svg": return "image/svg+xml";
+            case "ico": return "image/x-icon";
             case "webp": return "image/webp";
             case "woff": return "font/woff";
             case "woff2": return "font/woff2";
             case "ttf": return "font/ttf";
+            case "txt": return "text/plain";
+            case "md": return "text/markdown";
             default: return "application/octet-stream";
         }
     }
@@ -2017,13 +2057,13 @@ public class MainActivity extends Activity {
 
     private String typeFromExt(String ext) {
         switch (ext) {
-            case "html": case "htm": return "html";
+            case "html": case "htm": case "vue": case "svelte": return "html";
             case "php": return "php";
-            case "css": return "css";
+            case "css": case "scss": case "less": case "sass": return "css";
             case "js": case "mjs": case "cjs": case "ts": case "tsx": case "jsx": return "js";
-            case "json": return "json";
+            case "json": case "ipynb": return "json";
             case "md": case "markdown": return "md";
-            case "py": return "py";
+            case "py": case "pyw": return "py";
             case "java": return "java";
             case "kt": case "kts": return "kt";
             case "c": case "h": return "c";
@@ -2033,6 +2073,30 @@ public class MainActivity extends Activity {
             case "yml": case "yaml": return "yaml";
             case "sh": case "bash": case "zsh": return "sh";
             case "sql": return "sql";
+            case "go": return "go";
+            case "rs": return "rust";
+            case "rb": case "rake": case "gemspec": case "podspec": return "ruby";
+            case "swift": return "swift";
+            case "dart": return "dart";
+            case "lua": return "lua";
+            case "pl": case "pm": return "perl";
+            case "r": return "r";
+            case "scala": case "sc": return "scala";
+            case "groovy": case "gradle": return "groovy";
+            case "ps1": case "psm1": case "psd1": return "powershell";
+            case "bat": case "cmd": return "bat";
+            case "ini": case "toml": case "properties": case "conf": case "cfg": case "env": return "ini";
+            case "mak": case "mk": return "make";
+            case "dockerfile": return "docker";
+            case "diff": case "patch": return "diff";
+            case "graphql": case "gql": return "graphql";
+            case "proto": return "proto";
+            case "ex": case "exs": return "elixir";
+            case "hs": return "haskell";
+            case "clj": case "cljs": case "cljc": case "edn": return "clojure";
+            case "fs": case "fsi": case "fsx": return "fsharp";
+            case "asm": case "s": return "asm";
+            case "tf": case "tfvars": return "hcl";
             case "txt": return "txt";
         }
         return null;
@@ -2051,6 +2115,13 @@ public class MainActivity extends Activity {
     }
 
     private String detectType(String name, String content) {
+        String ln = name == null ? "" : name.toLowerCase();
+        if (ln.equals("makefile") || ln.equals("gnumakefile")) return "make";
+        if (ln.equals("dockerfile") || ln.startsWith("dockerfile.") || ln.endsWith(".dockerfile")) return "docker";
+        if (ln.equals("gemfile") || ln.equals("rakefile") || ln.equals("podfile") || ln.equals("guardfile")
+                || ln.equals("vagrantfile") || ln.equals("brewfile") || ln.equals("fastfile") || ln.equals("appfile")) return "ruby";
+        if (ln.equals("jenkinsfile")) return "groovy";
+        if (ln.equals(".env") || ln.startsWith(".env.") || ln.endsWith(".env") || ln.equals(".editorconfig")) return "ini";
         String fromExt = typeFromExt(extOf(name));
         if (fromExt != null && !fromExt.equals("txt")) return fromExt;
         String head = content == null ? "" : content;
@@ -2060,17 +2131,32 @@ public class MainActivity extends Activity {
         if (low.startsWith("<?php")) return "php";
         if (low.startsWith("<?xml")) return "xml";
         if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
-        if (low.startsWith("#!/") && low.contains("python")) return "py";
-        if (low.startsWith("#!/") && (low.contains("bash") || low.contains("/sh") || low.contains("zsh"))) return "sh";
+        if (low.startsWith("#!/")) {
+            if (low.contains("python")) return "py";
+            if (low.contains("ruby")) return "ruby";
+            if (low.contains("perl")) return "perl";
+            if (low.contains("lua")) return "lua";
+            if (low.contains("node")) return "js";
+            if (low.contains("pwsh") || low.contains("powershell")) return "powershell";
+            if (low.contains("bash") || low.contains("/sh") || low.contains("zsh")) return "sh";
+        }
         if (head.startsWith("{") || head.startsWith("[")) {
             try { new JSONObject(content); return "json"; } catch (Exception e) {}
             try { new JSONArray(content); return "json"; } catch (Exception e) {}
         }
+        if (low.startsWith("diff --git") || low.startsWith("@@ ")) return "diff";
+        if (low.startsWith("syntax") && low.contains("proto")) return "proto";
+        if (low.startsWith("package main")) return "go";
+        if (low.startsWith("fn main")) return "rust";
+        if (low.startsWith("defmodule ")) return "elixir";
+        if (low.startsWith("#include")) return "c";
+        if (low.startsWith("using system")) return "cs";
         if (low.startsWith("select ") || low.startsWith("insert into") || low.startsWith("create table")
                 || low.startsWith("update ") || low.startsWith("delete from")) return "sql";
         if (head.startsWith("def ") || head.startsWith("print(") || head.startsWith("import os")
                 || head.startsWith("import sys")) return "py";
         if (head.startsWith("#") || head.startsWith("```")) return "md";
+        if (head.contains("public class ")) return "java";
         if (head.startsWith("import ") || head.startsWith("function ") || head.startsWith("const ")
                 || head.startsWith("let ") || head.startsWith("var ") || head.startsWith("class ")) return "js";
         return "txt";
@@ -2084,11 +2170,11 @@ public class MainActivity extends Activity {
         b.setPadding(dp(4), 0, dp(4), 0);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setMinHeight(dp(42));
-        b.setMinimumHeight(dp(42));
+        b.setMinHeight(dp(40));
+        b.setMinimumHeight(dp(40));
         b.setElevation(0);
         b.setStateListAnimator(null);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(42));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(40));
         p.setMargins(dp(2), 0, dp(2), 0);
         b.setLayoutParams(p);
         if (accent) accentBtns.add(b); else normalBtns.add(b);
@@ -2100,7 +2186,7 @@ public class MainActivity extends Activity {
         e.setHint(hint);
         e.setSingleLine(true);
         e.setTextSize(14);
-        e.setPadding(dp(11), 0, dp(11), 0);
+        e.setPadding(dp(12), 0, dp(12), 0);
         return e;
     }
 
