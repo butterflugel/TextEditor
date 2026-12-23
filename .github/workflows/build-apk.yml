@@ -88,15 +88,15 @@ jobs:
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           BT="$SDK/build-tools/$BUILD_TOOLS"
           unzip -l "build/TextEditor-$VERSION_NAME.apk"
-          "$BT/aapt2" dump xmltree "build/TextEditor-$VERSION_NAME.apk" --file AndroidManifest.xml
-          "$BT/dexdump" build/dex/classes.dex | grep -E "Class descriptor" | head -50
-          if "$BT/dexdump" build/dex/classes.dex | grep -q "LMainActivity;"; then
+          "$BT/dexdump" build/dex/classes.dex > build/dexdump.txt
+          grep -c "Class descriptor" build/dexdump.txt
+          if grep -q "LMainActivity;" build/dexdump.txt; then
             echo "MainActivity found in dex"
           else
             echo "::error::MainActivity NOT in dex"
             exit 1
           fi
-          if "$BT/dexdump" build/dex/classes.dex | grep -q "makeConcatWithConstants"; then
+          if grep -q "makeConcatWithConstants" build/dexdump.txt; then
             echo "::error::invokedynamic string concat still present"
             exit 1
           else
