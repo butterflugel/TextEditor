@@ -2,22 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.butterflugel.texteditor">
 
-    <uses-permission android:name="android.permission.INTERNET" />
-
     <application
         android:label="Text Editor"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
-        android:theme="@style/AppTheme"
-        android:allowBackup="false"
-        android:usesCleartextTraffic="true"
-        android:resizeableActivity="true">
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:allowBackup="true">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|uiMode|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>
@@ -32,28 +27,12 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="text/*" />
-                <data android:mimeType="application/json" />
-                <data android:mimeType="application/xml" />
-                <data android:mimeType="application/javascript" />
-                <data android:mimeType="application/x-javascript" />
             </intent-filter>
 
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/*" />
-                <data android:mimeType="application/json" />
-                <data android:mimeType="application/xml" />
-                <data android:mimeType="application/javascript" />
-            </intent-filter>
-
-            <intent-filter>
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/*" />
-                <data android:mimeType="application/json" />
-                <data android:mimeType="application/xml" />
-                <data android:mimeType="application/javascript" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
 
         </activity>
