@@ -1,4 +1,4 @@
-import 【entity-android¦canonical_name=android】.content.Context;
+import android.content.Context;
 
 import org.json.JSONArray;
 import org.json.JSONException;
