@@ -73,6 +73,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        installCrashCatcher();
         try {
             onCreateReal(savedInstanceState);
         } catch (Throwable t) {
@@ -80,22 +81,42 @@ public final class MainActivity extends Activity {
                 super.onCreate(savedInstanceState);
             } catch (Throwable ignored) {
             }
-            StringWriter writer = new StringWriter();
-            t.printStackTrace(new PrintWriter(writer));
-            TextView view = new TextView(this);
-            view.setText(writer.toString());
-            view.setTextSize(11);
-            view.setTextIsSelectable(true);
-            view.setPadding(dp(16), dp(16), dp(16), dp(16));
-            ScrollView scroller = new ScrollView(this);
-            scroller.addView(view);
-            new AlertDialog.Builder(this)
-                    .setTitle("Crash: " + t.getClass().getSimpleName())
-                    .setView(scroller)
-                    .setPositiveButton("Close", null)
-                    .show();
-            Log.e("TextEditor", "launch crash", t);
+            showCrashDialog(t);
         }
+    }
+
+    private void installCrashCatcher() {
+        Thread.setDefaultUncaughtExceptionHandler(
+                new Thread.UncaughtExceptionHandler() {
+                    public void uncaughtException(Thread thread, Throwable t) {
+                        Log.e("TextEditor", "crash on " + thread.getName(), t);
+                        showCrashDialog(t);
+                        if (thread == Looper.getMainLooper().getThread()) {
+                            Looper.loop();
+                        }
+                    }
+                });
+    }
+
+    private void showCrashDialog(final Throwable t) {
+        handler.post(new Runnable() {
+            public void run() {
+                StringWriter writer = new StringWriter();
+                t.printStackTrace(new PrintWriter(writer));
+                TextView view = new TextView(MainActivity.this);
+                view.setText(writer.toString());
+                view.setTextSize(11);
+                view.setTextIsSelectable(true);
+                view.setPadding(dp(16), dp(16), dp(16), dp(16));
+                ScrollView scroller = new ScrollView(MainActivity.this);
+                scroller.addView(view);
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Crash: " + t.getClass().getSimpleName())
+                        .setView(scroller)
+                        .setPositiveButton("Close", null)
+                        .show();
+            }
+        });
     }
 
     protected void onCreateReal(Bundle savedInstanceState) {
@@ -136,8 +157,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (preview != null) preview.onResume();
-        checkExternal();
+        try {
+            if (preview != null) preview.onResume();
+            checkExternal();
+        } catch (Throwable t) {
+            showCrashDialog(t);
+        }
     }
 
     @Override
