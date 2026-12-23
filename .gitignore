@@ -1,9 +1,0 @@
-build/
-*.apk
-*.keystore
-*.jks
-keystore.base64
-session.json
-session.json.bak
-session.json.tmp
-.DS_Store
