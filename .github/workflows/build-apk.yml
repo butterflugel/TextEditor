@@ -9,6 +9,9 @@ env:
   VERSION_NAME: "1.25"
   VERSION_CODE: "125"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -60,7 +63,30 @@ jobs:
             --ks-key-alias "${{ secrets.KEY_ALIAS }}" \
             --out "build/TextEditor-$VERSION_NAME.apk" build/aligned.apk
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
           name: TextEditor-${{ env.VERSION_NAME }}
           path: build/TextEditor-${{ env.VERSION_NAME }}.apk
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_NAME }}
+          name: TextEditor v${{ env.VERSION_NAME }}
+          body: |
+            ## TextEditor v${{ env.VERSION_NAME }}
+
+            **Version code:** ${{ env.VERSION_CODE }}
+
+            ### Install
+            1. Download `TextEditor-${{ env.VERSION_NAME }}.apk` below
+            2. Enable "Install unknown apps" for your browser if prompted
+            3. Open the APK and install
+
+            ### Changes
+            - See commit history: https://github.com/butterflugel/TextEditor/commits/main
+          files: build/TextEditor-${{ env.VERSION_NAME }}.apk
+          draft: false
+          prerelease: false
+          generate_release_notes: true
