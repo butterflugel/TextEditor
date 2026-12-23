@@ -95,10 +95,6 @@ public class MainActivity extends Activity {
 
     class EditorScrollView extends ScrollView {
         EditorScrollView(Context c) { super(c); }
-        public void requestChildFocus(View child, View focused) {
-            if (child == hScroll) return;
-            super.requestChildFocus(child, focused);
-        }
         public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) {
             return false;
         }
@@ -106,10 +102,6 @@ public class MainActivity extends Activity {
 
     class EditorHScrollView extends HorizontalScrollView {
         EditorHScrollView(Context c) { super(c); }
-        public void requestChildFocus(View child, View focused) {
-            if (child == editor) return;
-            super.requestChildFocus(child, focused);
-        }
         public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) {
             return false;
         }
@@ -198,6 +190,9 @@ public class MainActivity extends Activity {
             super.onSelectionChanged(a, b);
             if (active != null && posText != null) updatePos();
             invalidate();
+            if (hasFocus()) {
+                post(() -> ensureCursorVisible());
+            }
         }
         public boolean onTouchEvent(MotionEvent e) {
             if (showLines && vScroll != null && e.getX() < dp(46)) {
@@ -649,6 +644,7 @@ public class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
             }
             public void onPageFinished(WebView view, String url) {
+                view.setVisibility(View.VISIBLE);
                 updatePreviewNotice();
                 if (previewRestoreY >= 0) {
                     final int x = previewRestoreX, y = previewRestoreY;
@@ -923,6 +919,14 @@ public class MainActivity extends Activity {
         updateStats();
         updateCodeKeys();
         scheduleHighlight();
+        if (previewOpen) {
+            if (active.type.equals("html")) {
+                previewTitle.setText(active.name);
+                loadPreview(false);
+            } else {
+                closePreview();
+            }
+        }
     }
 
     private void switchDoc(Doc d) {
@@ -2405,6 +2409,7 @@ public class MainActivity extends Activity {
         }
         previewMissing.clear();
         previewNotice.setVisibility(View.GONE);
+        preview.setVisibility(View.INVISIBLE);
         preview.loadDataWithBaseURL("https://texteditor.local/", editor.getText().toString(),
                 "text/html", "UTF-8", null);
     }
@@ -2432,6 +2437,7 @@ public class MainActivity extends Activity {
             active.previewScrollY = preview.getScrollY();
         }
         previewBox.setVisibility(View.GONE);
+        preview.setVisibility(View.VISIBLE);
         preview.loadUrl("about:blank");
         previewOpen = false;
         updateCodeKeys();
