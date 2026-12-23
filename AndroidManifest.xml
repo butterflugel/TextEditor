@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.butterflugel.texteditor">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:label="Text Editor"
         android:icon="@drawable/ic_launcher"
