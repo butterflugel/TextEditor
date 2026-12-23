@@ -31,23 +31,30 @@ public class MainActivity extends Activity {
     private static final int REQ_OPEN = 1;
     private static final int REQ_SAVE = 2;
     private static final int REQ_FOLDER = 3;
+    private static final int REQ_FILE_CHOOSER = 4;
     private static final int MAX_FILE = 5 * 1024 * 1024;
+    private static final String[] LANGS = {"txt", "html", "css", "js", "json", "md", "xml", "yaml", "php", "py",
+            "java", "kt", "c", "cpp", "cs", "sh", "sql", "go", "rust", "ruby", "swift", "dart", "lua", "perl",
+            "r", "scala", "groovy", "powershell", "bat", "ini", "make", "docker", "diff", "graphql", "proto",
+            "elixir", "haskell", "clojure", "fsharp", "asm", "hcl"};
     private int cBg, cSurface, cSurface2, cBorder, cText, cMuted, cAccent, cAccentInk, cAmber, cRed;
     private int cKw, cStr, cCom, cNum, cTag;
     private boolean dark, previewOpen, findOpen, loading;
-    private boolean wrap = true, showLines = true, highlight = true;
+    private boolean wrap = true, showLines = true, highlight = true, currentLine = true, codeKeys = false, caseSensitive = false;
     private int themeMode, fontSize = 14, nextId = 1, matchIndex = -1;
     private FrameLayout root;
     private LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, rightPane;
-    private LinearLayout previewBox, previewBar, previewNotice;
-    private HorizontalScrollView tabScroll, hScroll;
+    private LinearLayout previewBox, previewBar, previewNotice, codeStrip;
+    private HorizontalScrollView tabScroll, hScroll, codeScroll;
     private ScrollView vScroll;
     private View scrim, tabDivider, statusDivider, findDivider;
     private TextView titleText, posText, statsText, findCount, previewTitle, previewNoticeText;
     private EditorView editor;
     private EditText findInput, replaceInput;
+    private Button caseBtn;
     private WebView preview;
     private IconView previewBtn, searchBtn, reloadBtn, closePreviewBtn;
+    private ValueCallback<Uri[]> fileCallback;
     private final List<IconView> iconViews = new ArrayList<IconView>();
     private final List<Button> normalBtns = new ArrayList<Button>();
     private final List<Button> accentBtns = new ArrayList<Button>();
@@ -66,14 +73,21 @@ public class MainActivity extends Activity {
 
     static class Doc {
         int id, selStart, selEnd, scrollY, previewScrollX, previewScrollY;
+        long mtime, size;
         String name, content, type;
         String charset = "UTF-8";
-        boolean dirty;
+        boolean dirty, readOnly, typeLocked;
         Uri uri;
         Doc(int id, String name, String content, boolean dirty, String type) {
             this.id = id; this.name = name; this.content = content;
             this.dirty = dirty; this.type = type;
         }
+    }
+
+    private static class Region {
+        int start, end;
+        String type;
+        Region(int start, int end, String type) { this.start = start; this.end = end; this.type = type; }
     }
 
     class IconView extends View {
@@ -112,7 +126,6 @@ public class MainActivity extends Activity {
                 canvas.drawCircle(11, 11, 7, paint);
                 canvas.drawLine(21, 21, 16.7f, 16.7f, paint);
             } else if (kind.equals("play")) {
-                paint.setStyle(Paint.Style.FILL);
                 p.moveTo(8, 5.5f); p.lineTo(19, 12); p.lineTo(8, 18.5f); p.close();
                 canvas.drawPath(p, paint);
             } else if (kind.equals("reload")) {
@@ -139,10 +152,12 @@ public class MainActivity extends Activity {
     class EditorView extends EditText {
         private final Paint gutterPaint = new Paint();
         private final Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint linePaint = new Paint();
         EditorView(Context c) { super(c); }
         protected void onSelectionChanged(int a, int b) {
             super.onSelectionChanged(a, b);
             if (active != null && posText != null) updatePos();
+            invalidate();
         }
         public boolean onTouchEvent(MotionEvent e) {
             if (showLines && vScroll != null && e.getX() < dp(46)) {
@@ -160,35 +175,47 @@ public class MainActivity extends Activity {
             return super.onTouchEvent(e);
         }
         protected void onDraw(Canvas canvas) {
-            if (showLines && getLayout() != null) {
-                int gw = dp(46);
+            if (getLayout() != null) {
                 Rect clip = canvas.getClipBounds();
-                gutterPaint.setColor(cSurface);
-                canvas.drawRect(clip.left, clip.top, gw, clip.bottom, gutterPaint);
-                if (vScroll != null && getHeight() > vScroll.getHeight()) {
-                    int viewH = vScroll.getHeight();
-                    int contentH = getHeight();
-                    int scrollY = vScroll.getScrollY();
-                    float thumbH = Math.max(dp(36), (float) viewH * viewH / contentH);
-                    float thumbTop = scrollY + (viewH - thumbH) * scrollY / Math.max(1, contentH - viewH);
-                    gutterPaint.setColor((cAccent & 0x00FFFFFF) | 0x38000000);
-                    canvas.drawRoundRect(new RectF(dp(3), thumbTop, gw - dp(3), thumbTop + thumbH), dp(8), dp(8), gutterPaint);
+                if (currentLine) {
+                    Layout l = getLayout();
+                    int line = l.getLineForOffset(Math.max(0, getSelectionStart()));
+                    int top = l.getLineTop(line) + getTotalPaddingTop();
+                    int bottom = l.getLineBottom(line) + getTotalPaddingTop();
+                    if (bottom >= clip.top && top <= clip.bottom) {
+                        linePaint.setColor((cAccent & 0x00FFFFFF) | 0x14000000);
+                        canvas.drawRect(0, top, getWidth(), bottom, linePaint);
+                    }
                 }
-                gutterPaint.setColor(cBorder);
-                canvas.drawRect(gw - 1, clip.top, gw, clip.bottom, gutterPaint);
-                numPaint.setColor(cMuted);
-                numPaint.setTextSize(getTextSize() * 0.82f);
-                numPaint.setTypeface(Typeface.MONOSPACE);
-                numPaint.setTextAlign(Paint.Align.RIGHT);
-                Layout layout = getLayout();
-                Editable text = getText();
-                int first = Math.max(0, layout.getLineForVertical(clip.top - getTotalPaddingTop()));
-                int last = Math.min(layout.getLineCount() - 1, layout.getLineForVertical(clip.bottom - getTotalPaddingTop()));
-                for (int i = first; i <= last; i++) {
-                    int ls = layout.getLineStart(i);
-                    boolean lineStart = i == 0 || text.charAt(ls - 1) == '\n';
-                    if (lineStart) {
-                        canvas.drawText(String.valueOf(lineAt(ls)), gw - dp(8), layout.getLineBaseline(i) + getTotalPaddingTop(), numPaint);
+                if (showLines) {
+                    int gw = dp(46);
+                    gutterPaint.setColor(cSurface);
+                    canvas.drawRect(clip.left, clip.top, gw, clip.bottom, gutterPaint);
+                    if (vScroll != null && getHeight() > vScroll.getHeight()) {
+                        int viewH = vScroll.getHeight();
+                        int contentH = getHeight();
+                        int scrollY = vScroll.getScrollY();
+                        float thumbH = Math.max(dp(36), (float) viewH * viewH / contentH);
+                        float thumbTop = scrollY + (viewH - thumbH) * scrollY / Math.max(1, contentH - viewH);
+                        gutterPaint.setColor((cAccent & 0x00FFFFFF) | 0x38000000);
+                        canvas.drawRoundRect(new RectF(dp(3), thumbTop, gw - dp(3), thumbTop + thumbH), dp(8), dp(8), gutterPaint);
+                    }
+                    gutterPaint.setColor(cBorder);
+                    canvas.drawRect(gw - 1, clip.top, gw, clip.bottom, gutterPaint);
+                    numPaint.setColor(cMuted);
+                    numPaint.setTextSize(getTextSize() * 0.82f);
+                    numPaint.setTypeface(Typeface.MONOSPACE);
+                    numPaint.setTextAlign(Paint.Align.RIGHT);
+                    Layout layout = getLayout();
+                    Editable text = getText();
+                    int first = Math.max(0, layout.getLineForVertical(clip.top - getTotalPaddingTop()));
+                    int last = Math.min(layout.getLineCount() - 1, layout.getLineForVertical(clip.bottom - getTotalPaddingTop()));
+                    for (int i = first; i <= last; i++) {
+                        int ls = layout.getLineStart(i);
+                        boolean lineStart = i == 0 || text.charAt(ls - 1) == '\n';
+                        if (lineStart) {
+                            canvas.drawText(String.valueOf(lineAt(ls)), gw - dp(8), layout.getLineBaseline(i) + getTotalPaddingTop(), numPaint);
+                        }
                     }
                 }
             }
@@ -203,6 +230,9 @@ public class MainActivity extends Activity {
         wrap = prefs.getBoolean("wrap", true);
         showLines = prefs.getBoolean("lines", true);
         highlight = prefs.getBoolean("highlight", true);
+        currentLine = prefs.getBoolean("currentLine", true);
+        codeKeys = prefs.getBoolean("codeKeys", false);
+        caseSensitive = prefs.getBoolean("caseSensitive", false);
         fontSize = prefs.getInt("font", 14);
         dark = resolveDark();
         buildUi();
@@ -229,6 +259,10 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         io.shutdown();
+        if (fileCallback != null) {
+            fileCallback.onReceiveValue(null);
+            fileCallback = null;
+        }
         if (preview != null) {
             previewBox.removeView(preview);
             preview.destroy();
@@ -280,6 +314,7 @@ public class MainActivity extends Activity {
         }
         editor.clearFocus();
         root.requestFocus();
+        updateCodeKeys();
     }
 
     private void buildUi() {
@@ -352,6 +387,24 @@ public class MainActivity extends Activity {
         LinearLayout fr = new LinearLayout(this);
         fr.setGravity(Gravity.CENTER_VERTICAL);
         findInput = makeInput("Find");
+        caseBtn = new Button(this);
+        caseBtn.setText("Aa");
+        caseBtn.setAllCaps(false);
+        caseBtn.setTextSize(13);
+        caseBtn.setMinWidth(0);
+        caseBtn.setMinimumWidth(0);
+        caseBtn.setMinHeight(dp(40));
+        caseBtn.setMinimumHeight(dp(40));
+        caseBtn.setPadding(0, 0, 0, 0);
+        caseBtn.setElevation(0);
+        caseBtn.setStateListAnimator(null);
+        caseBtn.setContentDescription("Toggle case sensitivity");
+        caseBtn.setOnClickListener(v -> {
+            caseSensitive = !caseSensitive;
+            prefs.edit().putBoolean("caseSensitive", caseSensitive).apply();
+            updateCaseBtn();
+            computeMatches(false);
+        });
         findCount = new TextView(this);
         findCount.setTextSize(12);
         findCount.setGravity(Gravity.CENTER);
@@ -360,8 +413,11 @@ public class MainActivity extends Activity {
         IconView closeF = findIcon("close");
         LinearLayout.LayoutParams fip = new LinearLayout.LayoutParams(0, dp(40), 1f);
         fip.setMargins(0, 0, dp(4), 0);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        cbp.setMargins(0, 0, dp(2), 0);
         fr.addView(findInput, fip);
-        fr.addView(findCount, new LinearLayout.LayoutParams(dp(52), dp(40)));
+        fr.addView(caseBtn, cbp);
+        fr.addView(findCount, new LinearLayout.LayoutParams(dp(48), dp(40)));
         fr.addView(prevM, iconLp());
         fr.addView(nextM, iconLp());
         fr.addView(closeF, iconLp());
@@ -395,6 +451,11 @@ public class MainActivity extends Activity {
         editor.setHorizontallyScrolling(false);
         editor.setBackgroundColor(0);
         editor.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        editor.setFilters(new InputFilter[]{(source, start, end, dest, dstart, dend) -> {
+            if (!loading && active != null && active.readOnly) return dest.subSequence(dstart, dend);
+            return null;
+        }});
+        editor.setOnFocusChangeListener((v, hasFocus) -> updateCodeKeys());
         applyEditorPadding();
         hScroll = new HorizontalScrollView(this);
         hScroll.setFillViewport(true);
@@ -408,6 +469,18 @@ public class MainActivity extends Activity {
         vScroll.addView(hScroll, new ScrollView.LayoutParams(-1, -2));
         vScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> editor.invalidate());
         mainCol.addView(vScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        codeScroll = new HorizontalScrollView(this);
+        codeScroll.setHorizontalScrollBarEnabled(false);
+        codeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        codeScroll.setVisibility(View.GONE);
+        codeStrip = new LinearLayout(this);
+        codeStrip.setOrientation(LinearLayout.HORIZONTAL);
+        codeStrip.setGravity(Gravity.CENTER_VERTICAL);
+        codeStrip.setPadding(dp(8), dp(4), dp(8), dp(4));
+        codeStrip.setFocusable(false);
+        buildCodeKeys();
+        codeScroll.addView(codeStrip, lp(-2, -2));
+        mainCol.addView(codeScroll, lp(-1, -2));
         statusDivider = new View(this);
         mainCol.addView(statusDivider, lp(-1, Math.max(1, dp(1))));
         statusBar = new LinearLayout(this);
@@ -475,7 +548,7 @@ public class MainActivity extends Activity {
         ws.setBuiltInZoomControls(true);
         ws.setDisplayZoomControls(false);
         ws.setAllowFileAccess(false);
-        ws.setAllowContentAccess(false);
+        ws.setAllowContentAccess(true);
         preview.setWebViewClient(new WebViewClient() {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
@@ -514,6 +587,19 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        preview.setWebChromeClient(new WebChromeClient() {
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    startActivityForResult(params.createIntent(), REQ_FILE_CHOOSER);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         previewBox.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1f));
         root.addView(previewBox, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -547,6 +633,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable s) {
                 if (loading || !newline) return;
                 newline = false;
+                if (active != null && active.readOnly) return;
                 String text = s.toString();
                 int lineStart = text.lastIndexOf('\n', at - 1) + 1;
                 String prev = text.substring(lineStart, at);
@@ -571,6 +658,69 @@ public class MainActivity extends Activity {
         vScroll.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             if (editor.getMinHeight() != vScroll.getHeight()) editor.setMinHeight(vScroll.getHeight());
         });
+    }
+
+    private void buildCodeKeys() {
+        codeStrip.removeAllViews();
+        codeStrip.addView(codeKey("Tab", () -> { if (guardEdit()) handleTab(false); }));
+        codeStrip.addView(codeKey("⇧Tab", () -> { if (guardEdit()) handleTab(true); }));
+        codeStrip.addView(codeKey("Undo", () -> { if (guardEdit()) editor.onTextContextMenuItem(android.R.id.undo); }));
+        codeStrip.addView(codeKey("Redo", () -> { if (guardEdit()) editor.onTextContextMenuItem(android.R.id.redo); }));
+        String[] keys = {"(", ")", "{", "}", "[", "]", "<", ">", ";", ":", "=", "\"", "'", "/", "\\", "|",
+                "_", "-", "+", "*", "&", "%", "$", "#", "@", "!", "?", "~", "`", ",", "."};
+        for (final String k : keys) codeStrip.addView(codeKey(k, () -> insertText(k)));
+    }
+
+    private Button codeKey(String label, Runnable action) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(13);
+        b.setFocusable(false);
+        b.setFocusableInTouchMode(false);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(dp(34));
+        b.setMinimumHeight(dp(34));
+        b.setPadding(dp(10), 0, dp(10), 0);
+        b.setElevation(0);
+        b.setStateListAnimator(null);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(34));
+        p.setMargins(dp(2), 0, dp(2), 0);
+        b.setLayoutParams(p);
+        b.setOnClickListener(v -> action.run());
+        normalBtns.add(b);
+        return b;
+    }
+
+    private boolean guardEdit() {
+        if (active != null && active.readOnly) {
+            toast("Read-only");
+            return false;
+        }
+        return true;
+    }
+
+    private void insertText(String s) {
+        if (!guardEdit()) return;
+        int a = Math.max(0, editor.getSelectionStart());
+        int b = Math.max(0, editor.getSelectionEnd());
+        int from = Math.min(a, b), to = Math.max(a, b);
+        editor.getText().replace(from, to, s);
+        editor.setSelection(from + s.length());
+    }
+
+    private void updateCodeKeys() {
+        if (codeScroll == null) return;
+        boolean show = codeKeys && editor != null && editor.hasFocus() && active != null
+                && !active.readOnly && !previewOpen;
+        codeScroll.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void updateCaseBtn() {
+        if (caseBtn == null) return;
+        caseBtn.setBackground(btnBg(caseSensitive ? cAccent : cSurface2, caseSensitive ? cAccent : cBorder));
+        caseBtn.setTextColor(caseSensitive ? cAccentInk : cText);
     }
 
     abstract static class SimpleWatcher implements TextWatcher {
@@ -648,6 +798,7 @@ public class MainActivity extends Activity {
         renderTabs();
         updatePos();
         updateStats();
+        updateCodeKeys();
         scheduleHighlight();
     }
 
@@ -700,6 +851,7 @@ public class MainActivity extends Activity {
         } else titleText.setText(active.name);
         previewBtn.setVisibility(active.type.equals("html") ? View.VISIBLE : View.GONE);
         tabStrip.removeAllViews();
+        View activeTab = null;
         for (final Doc d : docs) {
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.HORIZONTAL);
@@ -738,6 +890,7 @@ public class MainActivity extends Activity {
             tab.setOnClickListener(v -> switchDoc(d));
             close.setOnClickListener(v -> closeDoc(d));
             tabStrip.addView(tab, tp);
+            if (d == active) activeTab = tab;
         }
         IconView plus = new IconView("plus", false);
         plus.iconDp = 20;
@@ -747,6 +900,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(36), dp(36));
         pp.gravity = Gravity.BOTTOM;
         tabStrip.addView(plus, pp);
+        final View ft = activeTab;
+        if (ft != null) {
+            tabScroll.post(() -> {
+                int target = ft.getLeft() - (tabScroll.getWidth() - ft.getWidth()) / 2;
+                tabScroll.smoothScrollTo(Math.max(0, target), 0);
+            });
+        }
     }
 
     private boolean hasName(String n) {
@@ -765,7 +925,7 @@ public class MainActivity extends Activity {
         if (active == null) return;
         boolean changed = false;
         if (!active.dirty) { active.dirty = true; changed = true; }
-        if (active.uri == null && extOf(active.name).equals("txt")) scheduleType();
+        if (active.uri == null && !active.typeLocked && extOf(active.name).equals("txt")) scheduleType();
         if (changed) renderTabs();
         updatePos();
         updateStats();
@@ -782,7 +942,7 @@ public class MainActivity extends Activity {
     }
 
     private void detectActiveType() {
-        if (active == null || active.uri != null || !extOf(active.name).equals("txt")) return;
+        if (active == null || active.uri != null || active.typeLocked || !extOf(active.name).equals("txt")) return;
         String t = detectType(active.name, editor.getText().toString());
         if (t.equals(active.type)) return;
         active.type = t;
@@ -830,7 +990,8 @@ public class MainActivity extends Activity {
         int cur = Math.min(Math.max(0, editor.getSelectionStart()), editor.length());
         int line = lineAt(cur);
         int ls = line <= 1 ? 0 : newlines[line - 2] + 1;
-        posText.setText(active.type.toUpperCase() + "  ·  Ln " + line + ", Col " + (cur - ls + 1));
+        String prefix = active.readOnly ? "RO · " : "";
+        posText.setText(prefix + active.type.toUpperCase() + "  ·  Ln " + line + ", Col " + (cur - ls + 1));
     }
 
     private void updateStats() {
@@ -841,6 +1002,7 @@ public class MainActivity extends Activity {
     }
 
     private void handleTab(boolean shift) {
+        if (!guardEdit()) return;
         int start = editor.getSelectionStart(), end = editor.getSelectionEnd();
         String text = editor.getText().toString();
         if (start == end && !shift) { editor.getText().replace(start, end, "  "); return; }
@@ -896,7 +1058,11 @@ public class MainActivity extends Activity {
         if (!highlight || active.type.equals("txt") || e.length() > 80000) return;
         String t = e.toString();
         String type = active.type;
-        if (type.equals("html") || type.equals("php") || type.equals("xml")) {
+        if (type.equals("html")) {
+            highlightHtml(e, t);
+            return;
+        }
+        if (type.equals("php") || type.equals("xml")) {
             span(e, t, "</?[a-zA-Z][^>\\s]*", cTag);
             span(e, t, "\\s[a-zA-Z-]+(?==)", cKw);
             span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
@@ -979,6 +1145,67 @@ public class MainActivity extends Activity {
         if (type.equals("asm")) span(e, t, "(?m)^[A-Za-z_.][\\w.]*:", cTag);
         if (type.equals("hcl")) span(e, t, "\\b(var|local|module|data|count|each)\\.[\\w-]+", cTag);
         span(e, t, commentsFor(type), cCom);
+    }
+
+    private void highlightHtml(Editable e, String t) {
+        List<Region> regions = new ArrayList<Region>();
+        Matcher ms = Pattern.compile("(?is)<script\\b([^>]*)>(.*?)</script\\s*>").matcher(t);
+        while (ms.find()) {
+            String attrs = ms.group(1).toLowerCase();
+            String lang = attrs.contains("application/json") ? "json" : "js";
+            regions.add(new Region(ms.start(2), ms.end(2), lang));
+        }
+        ms = Pattern.compile("(?is)<style\\b[^>]*>(.*?)</style\\s*>").matcher(t);
+        while (ms.find()) regions.add(new Region(ms.start(1), ms.end(1), "css"));
+        ms = Pattern.compile("(?s)<\\?php(.*?)(?:\\?>|$)").matcher(t);
+        while (ms.find()) regions.add(new Region(ms.start(1), ms.end(1), "php"));
+        Collections.sort(regions, (a, b) -> Integer.compare(a.start, b.start));
+        int pos = 0;
+        for (Region r : regions) {
+            if (r.start < pos) continue;
+            highlightHtmlSegment(e, t, pos, r.start);
+            highlightCodeRegion(e, t, r.start, r.end, r.type);
+            pos = r.end;
+        }
+        highlightHtmlSegment(e, t, pos, t.length());
+    }
+
+    private void highlightHtmlSegment(Editable e, String t, int from, int to) {
+        spanSub(e, t, from, to, "</?[a-zA-Z][^>\\s]*", cTag);
+        spanSub(e, t, from, to, "\\s[a-zA-Z-]+(?==)", cKw);
+        spanSub(e, t, from, to, "\"[^\"]*\"|'[^']*'", cStr);
+        spanSub(e, t, from, to, "<!--[\\s\\S]*?-->", cCom);
+    }
+
+    private void highlightCodeRegion(Editable e, String t, int from, int to, String type) {
+        if (from >= to) return;
+        if (type.equals("css")) {
+            spanSub(e, t, from, to, "[.#]?[a-zA-Z][\\w-]*(?=\\s*[,{])", cTag);
+            spanSub(e, t, from, to, "[a-zA-Z-]+(?=\\s*:)", cKw);
+            spanSub(e, t, from, to, "\"[^\"]*\"|'[^']*'", cStr);
+            spanSub(e, t, from, to, "#[0-9a-fA-F]{3,8}\\b|\\b\\d+(\\.\\d+)?(px|em|rem|%|vh|vw|s|ms)?\\b", cNum);
+            spanSub(e, t, from, to, "/\\*[\\s\\S]*?\\*/", cCom);
+            return;
+        }
+        if (type.equals("php")) {
+            spanSub(e, t, from, to, "\\$[a-zA-Z_]\\w*", cTag);
+            spanSub(e, t, from, to, "\\b(echo|function|return|if|else|foreach|while|class|new|public|private|static|try|catch|as|use|namespace|true|false|null|require|include|isset|empty|array)\\b", cKw);
+            spanSub(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", cStr);
+            spanSub(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
+            spanSub(e, t, from, to, "//[^\\n]*|#[^\\n]*|/\\*[\\s\\S]*?\\*/", cCom);
+            return;
+        }
+        if (type.equals("json")) {
+            spanSub(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"", cStr);
+            spanSub(e, t, from, to, "\"[^\"]+\"(?=\\s*:)", cTag);
+            spanSub(e, t, from, to, "\\b(true|false|null)\\b", cKw);
+            spanSub(e, t, from, to, "\\b\\d+(\\.\\d+)?\\b", cNum);
+            return;
+        }
+        spanSub(e, t, from, to, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
+        spanSub(e, t, from, to, keywordsFor("js"), cKw);
+        spanSub(e, t, from, to, "\\b0[xX][0-9a-fA-F]+\\b|\\b\\d+(\\.\\d+)?[fFlLuU]*\\b", cNum);
+        spanSub(e, t, from, to, "/\\*[\\s\\S]*?\\*/|//[^\\n]*", cCom);
     }
 
     private String commentsFor(String type) {
@@ -1082,6 +1309,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void spanSub(Editable e, String t, int from, int to, String regex, int color) {
+        if (from >= to) return;
+        Matcher m = Pattern.compile(regex).matcher(t.substring(from, to));
+        while (m.find()) {
+            e.setSpan(new ForegroundColorSpan(color), from + m.start(), from + m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
     private int rippleColor() {
         return (cText & 0x00FFFFFF) | 0x1E000000;
     }
@@ -1126,6 +1361,7 @@ public class MainActivity extends Activity {
         statusDivider.setBackgroundColor(cBorder);
         findBar.setBackgroundColor(cSurface);
         statusBar.setBackgroundColor(cSurface);
+        codeScroll.setBackgroundColor(cSurface);
         drawer.setBackgroundColor(cSurface);
         rightPane.setBackgroundColor(cSurface);
         previewBox.setBackgroundColor(cSurface);
@@ -1184,6 +1420,7 @@ public class MainActivity extends Activity {
             b.setTextColor(cAccentInk);
             b.setBackground(btnBg(cAccent, cAccent));
         }
+        updateCaseBtn();
         getWindow().setStatusBarColor(0xFF000000);
         getWindow().setNavigationBarColor(cSurface);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
@@ -1243,7 +1480,7 @@ public class MainActivity extends Activity {
         scrim.setVisibility(View.GONE);
     }
 
-    private void addActiveHeader(LinearLayout inner) {
+    private void addStatusHeader(LinearLayout inner) {
         if (active == null) return;
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1254,24 +1491,18 @@ public class MainActivity extends Activity {
         dot.setTextSize(13);
         dot.setTextColor(active.dirty ? cAmber : cMuted);
         dot.setPadding(0, 0, dp(10), 0);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        TextView name = new TextView(this);
-        name.setText(active.name);
-        name.setTextSize(16);
-        name.setTypeface(null, Typeface.BOLD);
-        name.setTextColor(cText);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        TextView meta = new TextView(this);
-        meta.setText(active.type.toUpperCase() + (active.dirty ? "  ·  Unsaved changes" : "  ·  Saved"));
-        meta.setTextSize(12);
-        meta.setTextColor(cMuted);
-        meta.setPadding(0, dp(2), 0, 0);
-        col.addView(name);
-        col.addView(meta);
+        StringBuilder meta = new StringBuilder(active.type.toUpperCase());
+        meta.append(active.dirty ? "  ·  Unsaved" : "  ·  Saved");
+        if (!"UTF-8".equals(active.charset)) meta.append("  ·  ").append(active.charset);
+        if (active.readOnly) meta.append("  ·  Read-only");
+        TextView t = new TextView(this);
+        t.setText(meta.toString());
+        t.setTextSize(12);
+        t.setTextColor(cMuted);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(dot);
-        row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         inner.addView(row);
     }
 
@@ -1279,20 +1510,23 @@ public class MainActivity extends Activity {
         final int restoreY = drawer.getChildCount() > 0 ? drawer.getChildAt(0).getScrollY() : 0;
         LinearLayout inner = new LinearLayout(this);
         paneScroll(drawer, inner);
-        addActiveHeader(inner);
+        addStatusHeader(inner);
         inner.addView(sectionLabel("FILE"));
         View newBtn = paneRow("New file", null);
         View openBtn = paneRow("Open file", null);
         View saveBtn = paneRow("Save", active == null || !active.dirty ? "muted" : null);
         View saveAsBtn = paneRow("Save as", null);
+        View saveAllBtn = paneRow("Save all", null);
         inner.addView(newBtn);
         inner.addView(openBtn);
         inner.addView(saveBtn);
         inner.addView(saveAsBtn);
+        inner.addView(saveAllBtn);
         newBtn.setOnClickListener(v -> { closePanes(); addDoc(newDoc(uniqueName("untitled", "txt"), "", false)); });
         openBtn.setOnClickListener(v -> { closePanes(); pickOpen(); });
         saveBtn.setOnClickListener(v -> { closePanes(); saveDoc(false); });
         saveAsBtn.setOnClickListener(v -> { closePanes(); saveDoc(true); });
+        saveAllBtn.setOnClickListener(v -> { closePanes(); saveAll(); });
         inner.addView(sectionLabel("RECENT"));
         List<String[]> recents = loadRecents();
         if (recents.isEmpty()) {
@@ -1341,6 +1575,18 @@ public class MainActivity extends Activity {
             highlight = !highlight;
             prefs.edit().putBoolean("highlight", highlight).apply();
             scheduleHighlight();
+            buildDrawer();
+        }));
+        inner.addView(settingRow("Current line", currentLine ? "On" : "Off", () -> {
+            currentLine = !currentLine;
+            prefs.edit().putBoolean("currentLine", currentLine).apply();
+            editor.invalidate();
+            buildDrawer();
+        }));
+        inner.addView(settingRow("Code keys", codeKeys ? "On" : "Off", () -> {
+            codeKeys = !codeKeys;
+            prefs.edit().putBoolean("codeKeys", codeKeys).apply();
+            updateCodeKeys();
             buildDrawer();
         }));
         LinearLayout fontRow = sliderHeader("Font size", fontSize + "sp");
@@ -1440,7 +1686,6 @@ public class MainActivity extends Activity {
     private void buildRightPane() {
         LinearLayout inner = new LinearLayout(this);
         paneScroll(rightPane, inner);
-        addActiveHeader(inner);
         inner.addView(sectionLabel("EDIT"));
         View undoBtn = paneRow("Undo", null);
         View redoBtn = paneRow("Redo", null);
@@ -1448,22 +1693,54 @@ public class MainActivity extends Activity {
         inner.addView(undoBtn);
         inner.addView(redoBtn);
         inner.addView(gotoBtn);
-        undoBtn.setOnClickListener(v -> { closePanes(); editor.requestFocus(); editor.onTextContextMenuItem(android.R.id.undo); });
-        redoBtn.setOnClickListener(v -> { closePanes(); editor.requestFocus(); editor.onTextContextMenuItem(android.R.id.redo); });
+        inner.addView(settingRow("Read-only", active.readOnly ? "On" : "Off", () -> {
+            active.readOnly = !active.readOnly;
+            updatePos();
+            updateCodeKeys();
+            editor.invalidate();
+            saveSession();
+            buildRightPane();
+        }));
+        undoBtn.setOnClickListener(v -> { closePanes(); if (guardEdit()) { editor.requestFocus(); editor.onTextContextMenuItem(android.R.id.undo); } });
+        redoBtn.setOnClickListener(v -> { closePanes(); if (guardEdit()) { editor.requestFocus(); editor.onTextContextMenuItem(android.R.id.redo); } });
         gotoBtn.setOnClickListener(v -> { closePanes(); goToLine(); });
         inner.addView(sectionLabel("FILE"));
+        View langBtn = paneRow("Language: " + active.type.toUpperCase(), null);
+        View reloadDiskBtn = paneRow("Reload from disk", active.uri == null ? "muted" : null);
         View dupBtn = paneRow("Duplicate", null);
         View copyBtn = paneRow("Copy all", null);
         View clearBtn = paneRow("Clear", "danger");
         View closeBtn = paneRow("Close file", "danger");
+        inner.addView(langBtn);
+        inner.addView(reloadDiskBtn);
         inner.addView(dupBtn);
         inner.addView(copyBtn);
         inner.addView(clearBtn);
         inner.addView(closeBtn);
+        langBtn.setOnClickListener(v -> { closePanes(); showLanguageChooser(); });
+        reloadDiskBtn.setOnClickListener(v -> { closePanes(); reloadDoc(active); });
         dupBtn.setOnClickListener(v -> { closePanes(); duplicateDoc(); });
         copyBtn.setOnClickListener(v -> { closePanes(); copyAll(); });
         clearBtn.setOnClickListener(v -> { closePanes(); clearDoc(); });
         closeBtn.setOnClickListener(v -> { closePanes(); closeDoc(active); });
+    }
+
+    private void showLanguageChooser() {
+        if (active == null) return;
+        String[] labels = new String[LANGS.length];
+        for (int i = 0; i < LANGS.length; i++) labels[i] = LANGS[i].toUpperCase();
+        new AlertDialog.Builder(this)
+            .setTitle("Language")
+            .setItems(labels, (d, which) -> {
+                active.type = LANGS[which];
+                active.typeLocked = true;
+                renderTabs();
+                updatePos();
+                scheduleHighlight();
+                saveSession();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     private View settingRow(String label, String value, Runnable action) {
@@ -1558,20 +1835,112 @@ public class MainActivity extends Activity {
         if (active == null) return;
         syncActive();
         if (!saveAs && active.uri != null) {
-            try {
-                writeUri(active.uri, active.content, active.charset);
-                active.dirty = false;
-                renderTabs();
-                saveSession();
-                toast("Saved " + active.name);
-                return;
-            } catch (Exception e) { active.uri = null; }
+            if (externalChanged(active)) {
+                new AlertDialog.Builder(this)
+                    .setTitle("File changed on disk")
+                    .setMessage(active.name + " was modified outside the editor.")
+                    .setPositiveButton("Overwrite", (d, w) -> writeActive())
+                    .setNeutralButton("Reload", (d, w) -> reloadDoc(active))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            } else {
+                writeActive();
+            }
+            return;
         }
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType(mimeFor(active.type));
         i.putExtra(Intent.EXTRA_TITLE, active.name);
         startActivityForResult(i, REQ_SAVE);
+    }
+
+    private void writeActive() {
+        try {
+            writeUri(active.uri, active.content, active.charset);
+            updateDocMeta(active);
+            active.dirty = false;
+            renderTabs();
+            saveSession();
+            toast("Saved " + active.name);
+        } catch (Exception e) {
+            active.uri = null;
+            saveDoc(true);
+        }
+    }
+
+    private void saveAll() {
+        syncActive();
+        int saved = 0, needAs = 0, changed = 0, failed = 0;
+        for (Doc d : docs) {
+            if (!d.dirty) continue;
+            if (d.uri == null) { needAs++; continue; }
+            if (externalChanged(d)) { changed++; continue; }
+            try {
+                writeUri(d.uri, d.content, d.charset);
+                updateDocMeta(d);
+                d.dirty = false;
+                saved++;
+            } catch (Exception e) { failed++; }
+        }
+        renderTabs();
+        saveSession();
+        StringBuilder sb = new StringBuilder("Saved " + saved);
+        if (needAs > 0) sb.append(", ").append(needAs).append(" need Save as");
+        if (changed > 0) sb.append(", ").append(changed).append(" changed on disk");
+        if (failed > 0) sb.append(", ").append(failed).append(" failed");
+        toast(sb.toString());
+    }
+
+    private void reloadDoc(Doc d) {
+        if (d == null || d.uri == null) { toast("No file on disk"); return; }
+        try {
+            String[] data = readUriContent(d.uri);
+            d.content = data[0];
+            d.charset = data[1];
+            d.dirty = false;
+            d.selStart = 0;
+            d.selEnd = 0;
+            updateDocMeta(d);
+            if (d == active) loadActive();
+            else renderTabs();
+            saveSession();
+            toast("Reloaded " + d.name);
+        } catch (Exception e) {
+            toast(e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Could not reload file");
+        }
+    }
+
+    private boolean externalChanged(Doc d) {
+        if (d.uri == null || d.mtime <= 0) return false;
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(d.uri,
+                new String[]{DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE},
+                null, null, null);
+            if (c != null && c.moveToFirst()) {
+                long m = c.getLong(0);
+                long s = c.getLong(1);
+                if (m > 0 && (m != d.mtime || (s > 0 && s != d.size))) return true;
+            }
+        } catch (Exception ignored) {
+        } finally { if (c != null) c.close(); }
+        return false;
+    }
+
+    private void updateDocMeta(Doc d) {
+        if (d.uri == null) return;
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(d.uri,
+                new String[]{DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE},
+                null, null, null);
+            if (c != null && c.moveToFirst()) {
+                d.mtime = c.getLong(0);
+                d.size = c.getLong(1);
+            }
+        } catch (Exception ignored) {
+        } finally { if (c != null) c.close(); }
     }
 
     private void writeUri(Uri uri, String text, String charset) throws Exception {
@@ -1589,6 +1958,13 @@ public class MainActivity extends Activity {
 
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_FILE_CHOOSER) {
+            if (fileCallback != null) {
+                fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+                fileCallback = null;
+            }
+            return;
+        }
         if (res != RESULT_OK || data == null) return;
         if (req == REQ_OPEN) {
             List<Uri> uris = new ArrayList<Uri>();
@@ -1605,10 +1981,12 @@ public class MainActivity extends Activity {
                 takePerm(uri);
                 writeUri(uri, active.content, active.charset);
                 active.uri = uri;
+                updateDocMeta(active);
                 String name = displayName(uri);
                 if (name != null) {
                     active.name = name;
                     active.type = detectType(name, active.content);
+                    active.typeLocked = false;
                 }
                 active.dirty = false;
                 rememberRecent(uri, active.name);
@@ -1651,34 +2029,42 @@ public class MainActivity extends Activity {
         return seg;
     }
 
+    private String[] readUriContent(Uri uri) throws Exception {
+        InputStream in = getContentResolver().openInputStream(uri);
+        if (in == null) throw new IOException("Could not open file");
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            bos.write(buf, 0, n);
+            if (bos.size() > MAX_FILE) { in.close(); throw new IOException("File too large (max 5MB)"); }
+        }
+        in.close();
+        byte[] bytes = bos.toByteArray();
+        String text;
+        String charset = "UTF-8";
+        try {
+            text = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException ce) {
+            text = new String(bytes, StandardCharsets.ISO_8859_1);
+            charset = "ISO-8859-1";
+        }
+        if (text.indexOf('\0') >= 0) throw new IOException("Looks binary");
+        return new String[]{text, charset};
+    }
+
     private void openUri(Uri uri) {
         for (Doc d : docs) {
             if (uri.equals(d.uri)) { switchDoc(d); return; }
         }
         takePerm(uri);
         try {
-            InputStream in = getContentResolver().openInputStream(uri);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                bos.write(buf, 0, n);
-                if (bos.size() > MAX_FILE) { in.close(); toast("File too large (max 5MB)"); return; }
-            }
-            in.close();
-            byte[] bytes = bos.toByteArray();
-            String text;
-            String charset = "UTF-8";
-            try {
-                text = StandardCharsets.UTF_8.newDecoder()
-                        .onMalformedInput(CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(CodingErrorAction.REPORT)
-                        .decode(ByteBuffer.wrap(bytes)).toString();
-            } catch (CharacterCodingException ce) {
-                text = new String(bytes, StandardCharsets.ISO_8859_1);
-                charset = "ISO-8859-1";
-            }
-            if (text.indexOf('\0') >= 0) { toast("Looks binary"); return; }
+            String[] data = readUriContent(uri);
+            String text = data[0];
+            String charset = data[1];
             String name = displayName(uri);
             if (name == null || name.isEmpty()) name = uniqueName("untitled", "txt");
             if (extOf(name).isEmpty()) name = name + "." + detectType(name, text);
@@ -1686,6 +2072,7 @@ public class MainActivity extends Activity {
             Doc d = newDoc(name, text, false);
             d.uri = uri;
             d.charset = charset;
+            updateDocMeta(d);
             rememberRecent(uri, name);
             if (active != null && active.uri == null && !active.dirty && active.content.isEmpty()
                     && active.name.matches("untitled(-\\d+)\\.txt") && docs.size() == 1) {
@@ -1693,7 +2080,9 @@ public class MainActivity extends Activity {
                 active = null;
             }
             addDoc(d);
-        } catch (Exception e) { toast("Could not open file"); }
+        } catch (Exception e) {
+            toast(e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Could not open file");
+        }
     }
 
     private Uri findInTree(Uri treeUri, String path) {
@@ -1750,6 +2139,7 @@ public class MainActivity extends Activity {
         previewTitle.setText(active.name);
         previewBox.setVisibility(View.VISIBLE);
         previewOpen = true;
+        updateCodeKeys();
         previewRestoreX = active.previewScrollX;
         previewRestoreY = active.previewScrollY;
         loadPreview(false);
@@ -1791,6 +2181,7 @@ public class MainActivity extends Activity {
         previewBox.setVisibility(View.GONE);
         preview.loadUrl("about:blank");
         previewOpen = false;
+        updateCodeKeys();
     }
 
     private void openFind() {
@@ -1799,6 +2190,7 @@ public class MainActivity extends Activity {
         searchBtn.invalidate();
         findBar.setVisibility(View.VISIBLE);
         findDivider.setVisibility(View.VISIBLE);
+        updateCaseBtn();
         int s = editor.getSelectionStart(), e = editor.getSelectionEnd();
         String t = editor.getText().toString();
         if (e > s && !t.substring(s, e).contains("\n")) findInput.setText(t.substring(s, e));
@@ -1814,18 +2206,20 @@ public class MainActivity extends Activity {
         findBar.setVisibility(View.GONE);
         findDivider.setVisibility(View.GONE);
         editor.requestFocus();
+        updateCodeKeys();
     }
 
     private void computeMatches(boolean jump) {
         String q = findInput.getText().toString();
         matches.clear();
         if (!q.isEmpty()) {
-            String lower = editor.getText().toString().toLowerCase();
-            String needle = q.toLowerCase();
-            int at = lower.indexOf(needle);
+            String text = editor.getText().toString();
+            String hay = caseSensitive ? text : text.toLowerCase();
+            String needle = caseSensitive ? q : q.toLowerCase();
+            int at = hay.indexOf(needle);
             while (at >= 0) {
                 matches.add(at);
-                at = lower.indexOf(needle, at + Math.max(needle.length(), 1));
+                at = hay.indexOf(needle, at + Math.max(needle.length(), 1));
             }
         }
         if (jump && !matches.isEmpty()) {
@@ -1870,6 +2264,7 @@ public class MainActivity extends Activity {
     }
 
     private void replaceOne() {
+        if (!guardEdit()) return;
         if (matchIndex < 0 || matches.isEmpty()) { computeMatches(true); return; }
         int start = matches.get(matchIndex);
         int len = findInput.getText().length();
@@ -1883,20 +2278,22 @@ public class MainActivity extends Activity {
     }
 
     private void replaceAll() {
+        if (!guardEdit()) return;
         String q = findInput.getText().toString();
         if (q.isEmpty()) return;
         computeMatches(false);
         if (matches.isEmpty()) { toast("No matches"); return; }
         String text = editor.getText().toString();
         String rep = replaceInput.getText().toString();
-        String lower = text.toLowerCase(), needle = q.toLowerCase();
+        String hay = caseSensitive ? text : text.toLowerCase();
+        String needle = caseSensitive ? q : q.toLowerCase();
         StringBuilder sb = new StringBuilder();
-        int last = 0, at = lower.indexOf(needle), count = 0;
+        int last = 0, at = hay.indexOf(needle), count = 0;
         while (at >= 0) {
             sb.append(text, last, at);
             sb.append(rep);
             last = at + needle.length();
-            at = lower.indexOf(needle, last);
+            at = hay.indexOf(needle, last);
             count++;
         }
         sb.append(text, last, text.length());
@@ -1951,6 +2348,7 @@ public class MainActivity extends Activity {
     }
 
     private void clearDoc() {
+        if (!guardEdit()) return;
         if (editor.getText().length() == 0) return;
         new AlertDialog.Builder(this)
             .setTitle("Clear " + active.name)
@@ -1974,6 +2372,10 @@ public class MainActivity extends Activity {
             c.scrollY = d.scrollY;
             c.uri = d.uri;
             c.charset = d.charset;
+            c.readOnly = d.readOnly;
+            c.typeLocked = d.typeLocked;
+            c.mtime = d.mtime;
+            c.size = d.size;
             copy.add(c);
         }
         final int idx = docs.indexOf(active);
@@ -1992,6 +2394,11 @@ public class MainActivity extends Activity {
                 o.put("scroll", d.scrollY);
                 o.put("uri", d.uri == null ? "" : d.uri.toString());
                 o.put("charset", d.charset);
+                o.put("type", d.type);
+                o.put("typeLocked", d.typeLocked);
+                o.put("readOnly", d.readOnly);
+                o.put("mtime", d.mtime);
+                o.put("size", d.size);
                 arr.put(o);
             }
             JSONObject rootObj = new JSONObject();
@@ -2039,6 +2446,11 @@ public class MainActivity extends Activity {
                 d.selEnd = d.selStart;
                 d.scrollY = o.optInt("scroll", 0);
                 d.charset = o.optString("charset", "UTF-8");
+                d.type = o.optString("type", d.type);
+                d.typeLocked = o.optBoolean("typeLocked", false);
+                d.readOnly = o.optBoolean("readOnly", false);
+                d.mtime = o.optLong("mtime", 0);
+                d.size = o.optLong("size", 0);
                 String u = o.optString("uri", "");
                 if (!u.isEmpty()) d.uri = Uri.parse(u);
                 loaded.add(d);
