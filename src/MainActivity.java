@@ -5,71 +5,74 @@ import android.app.AlertDialog;
 import android.content.*;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.database.Cursor;
 import android.graphics.*;
 import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.*;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.text.*;
 import android.text.style.ForegroundColorSpan;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.*;
 import android.widget.*;
-import java.io.ByteArrayInputStream;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.charset.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.*;
 import org.json.*;
 
 public class MainActivity extends Activity {
-    static final int REQ_OPEN = 1;
-    static final int REQ_SAVE = 2;
-    static final int REQ_FOLDER = 3;
-    static final int REQ_FILE_CHOOSER = 4;
-    static final int MAX_FILE = 5 * 1024 * 1024;
-    static final int HL_WINDOW = 40000;
-    static final int BULK_CHANGE = 8000;
-    static final String[] LANGS = {"txt", "html", "css", "js", "json", "md", "xml", "yaml", "php", "py",
+    private static final int REQ_OPEN = 1;
+    private static final int REQ_SAVE = 2;
+    private static final int REQ_FOLDER = 3;
+    private static final int REQ_FILE_CHOOSER = 4;
+    private static final int MAX_FILE = 5 * 1024 * 1024;
+    private static final int HL_WINDOW = 40000;
+    private static final int BULK_CHANGE = 8000;
+    private static final String[] LANGS = {"txt", "html", "css", "js", "json", "md", "xml", "yaml", "php", "py",
             "java", "kt", "c", "cpp", "cs", "sh", "sql", "go", "rust", "ruby", "swift", "dart", "lua", "perl",
             "r", "scala", "groovy", "powershell", "bat", "ini", "make", "docker", "diff", "graphql", "proto",
             "elixir", "haskell", "clojure", "fsharp", "asm", "hcl"};
-    int cBg, cSurface, cSurface2, cBorder, cText, cMuted, cAccent, cAccentInk, cAmber, cRed;
-    int cKw, cStr, cCom, cNum, cTag;
-    boolean dark, previewOpen, findOpen, loading, previewOnline, editorStale;
-    boolean wrap = true, showLines = true, highlight = true, currentLine = true, codeKeys = false, caseSensitive = false;
-    int themeMode, fontSize = 14, nextId = 1, matchIndex = -1;
-    int hlFrom, hlTo, prevHlFrom, prevHlTo;
-    FrameLayout root;
-    LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, rightPane;
-    LinearLayout previewBox, previewBar, previewNotice, codeStrip;
-    EditorHScrollView hScroll;
-    HorizontalScrollView tabScroll, codeScroll;
-    EditorScrollView vScroll;
-    View scrim, tabDivider, statusDivider, findDivider;
-    TextView posText, statsText, findCount, previewTitle, previewNoticeText;
-    EditorView editor;
-    EditText findInput, replaceInput;
-    Button caseBtn, onlineBtn;
-    WebView preview;
-    IconView previewBtn, searchBtn, reloadBtn, closePreviewBtn, openTopBtn, saveTopBtn;
-    ValueCallback<Uri[]> fileCallback;
-    final List<IconView> iconViews = new ArrayList<IconView>();
-    final List<Button> normalBtns = new ArrayList<Button>();
-    final List<Button> accentBtns = new ArrayList<Button>();
-    final List<Doc> docs = new ArrayList<Doc>();
-    final List<Integer> matches = new ArrayList<Integer>();
-    final Set<String> previewMissing = Collections.synchronizedSet(new LinkedHashSet<String>());
-    Doc active;
-    int previewRestoreX = -1, previewRestoreY = -1;
-    SharedPreferences prefs;
-    final Handler handler = new Handler(Looper.getMainLooper());
-    Runnable highlightTask, saveTask, typeTask, deferredTask, statsTask, scrollTask;
-    int[] newlines = new int[64];
-    int newlineCount;
-    boolean linesDirty = true;
-    final ExecutorService io = Executors.newSingleThreadExecutor();
-    EditorIO fileIO;
-    final Map<String, Pattern> patternCache = new HashMap<String, Pattern>();
+    private int cBg, cSurface, cSurface2, cBorder, cText, cMuted, cAccent, cAccentInk, cAmber, cRed;
+    private int cKw, cStr, cCom, cNum, cTag;
+    private boolean dark, previewOpen, findOpen, loading, previewOnline, editorStale;
+    private boolean wrap = true, showLines = true, highlight = true, currentLine = true, codeKeys = false, caseSensitive = false;
+    private int themeMode, fontSize = 14, nextId = 1, matchIndex = -1;
+    private int hlFrom, hlTo, prevHlFrom, prevHlTo;
+    private FrameLayout root;
+    private LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, rightPane;
+    private LinearLayout previewBox, previewBar, previewNotice, codeStrip;
+    private EditorHScrollView hScroll;
+    private HorizontalScrollView tabScroll, codeScroll;
+    private EditorScrollView vScroll;
+    private View scrim, tabDivider, statusDivider, findDivider;
+    private TextView posText, statsText, findCount, previewTitle, previewNoticeText;
+    private EditorView editor;
+    private EditText findInput, replaceInput;
+    private Button caseBtn, onlineBtn;
+    private WebView preview;
+    private IconView previewBtn, searchBtn, reloadBtn, closePreviewBtn, openTopBtn, saveTopBtn;
+    private ValueCallback<Uri[]> fileCallback;
+    private final List<IconView> iconViews = new ArrayList<IconView>();
+    private final List<Button> normalBtns = new ArrayList<Button>();
+    private final List<Button> accentBtns = new ArrayList<Button>();
+    private final List<Doc> docs = new ArrayList<Doc>();
+    private final List<Integer> matches = new ArrayList<Integer>();
+    private final Set<String> previewMissing = Collections.synchronizedSet(new LinkedHashSet<String>());
+    private Doc active;
+    private int previewRestoreX = -1, previewRestoreY = -1;
+    private SharedPreferences prefs;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable highlightTask, saveTask, widthTask, typeTask, deferredTask, statsTask;
+    private int[] newlines = new int[64];
+    private int newlineCount;
+    private boolean linesDirty = true;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
 
     static class Doc {
         int id, selStart, selEnd, scrollY, previewScrollX, previewScrollY;
@@ -180,8 +183,6 @@ public class MainActivity extends Activity {
         private final Paint gutterPaint = new Paint();
         private final Paint numPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint linePaint = new Paint();
-        private boolean gutterDragging = false;
-        int gutterWidth = 46;
         EditorView(Context c) { super(c); }
         public boolean requestRectangleOnScreen(Rect rectangle) { return false; }
         public boolean requestRectangleOnScreen(Rect rectangle, boolean immediate) { return false; }
@@ -189,38 +190,24 @@ public class MainActivity extends Activity {
             super.onSelectionChanged(a, b);
             if (active != null && posText != null) updatePos();
             invalidate();
-            if (hasFocus()) scheduleScrollToCursor();
+            if (hasFocus()) {
+                post(() -> ensureCursorVisible());
+            }
         }
         public boolean onTouchEvent(MotionEvent e) {
-            int action = e.getAction();
-            if (showLines && vScroll != null) {
-                if (action == MotionEvent.ACTION_DOWN) {
-                    gutterDragging = e.getX() < dp(gutterWidth)
-                            && getSelectionStart() == getSelectionEnd();
-                    if (gutterDragging) {
-                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                        scrollFromGutter(e);
-                        return true;
-                    }
-                } else if (gutterDragging) {
-                    if (action == MotionEvent.ACTION_MOVE) {
-                        scrollFromGutter(e);
-                        return true;
-                    }
-                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                        gutterDragging = false;
-                        return true;
-                    }
+            if (showLines && vScroll != null && e.getX() < dp(46)) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    int[] loc = new int[2];
+                    vScroll.getLocationOnScreen(loc);
+                    float ratio = Math.max(0f, Math.min(1f, (e.getRawY() - loc[1]) / Math.max(1, vScroll.getHeight())));
+                    int maxScroll = Math.max(0, getHeight() - vScroll.getHeight());
+                    vScroll.scrollTo(0, (int) (ratio * maxScroll));
+                    return true;
                 }
+                if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) return true;
             }
             return super.onTouchEvent(e);
-        }
-        private void scrollFromGutter(MotionEvent e) {
-            int[] loc = new int[2];
-            vScroll.getLocationOnScreen(loc);
-            float ratio = Math.max(0f, Math.min(1f, (e.getRawY() - loc[1]) / Math.max(1, vScroll.getHeight())));
-            int maxScroll = Math.max(0, getHeight() - vScroll.getHeight());
-            vScroll.scrollTo(0, (int) (ratio * maxScroll));
         }
         protected void onDraw(Canvas canvas) {
             if (getLayout() != null) {
@@ -236,7 +223,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (showLines) {
-                    int gw = dp(gutterWidth);
+                    int gw = dp(46);
                     gutterPaint.setColor(cSurface);
                     canvas.drawRect(clip.left, clip.top, gw, clip.bottom, gutterPaint);
                     if (vScroll != null && getHeight() > vScroll.getHeight()) {
@@ -262,8 +249,7 @@ public class MainActivity extends Activity {
                         int ls = layout.getLineStart(i);
                         boolean lineStart = i == 0 || text.charAt(ls - 1) == '\n';
                         if (lineStart) {
-                            canvas.drawText(String.valueOf(lineAt(ls)), gw - dp(8),
-                                    layout.getLineBaseline(i) + getTotalPaddingTop(), numPaint);
+                            canvas.drawText(String.valueOf(lineAt(ls)), gw - dp(8), layout.getLineBaseline(i) + getTotalPaddingTop(), numPaint);
                         }
                     }
                 }
@@ -275,7 +261,6 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("texteditor", MODE_PRIVATE);
-        fileIO = new EditorIO(this, MAX_FILE);
         themeMode = prefs.getInt("themeMode", 0);
         wrap = prefs.getBoolean("wrap", true);
         showLines = prefs.getBoolean("lines", true);
@@ -364,12 +349,6 @@ public class MainActivity extends Activity {
         updateCodeKeys();
     }
 
-    private void scheduleScrollToCursor() {
-        if (scrollTask != null) handler.removeCallbacks(scrollTask);
-        scrollTask = () -> ensureCursorVisible();
-        handler.postDelayed(scrollTask, 50);
-    }
-
     private void ensureCursorVisible() {
         if (editor == null || vScroll == null || editor.getLayout() == null) return;
         if (!editor.hasFocus() || previewOpen) return;
@@ -379,8 +358,8 @@ public class MainActivity extends Activity {
         int bottom = editor.getLayout().getLineBottom(line) + editor.getPaddingTop();
         int viewTop = vScroll.getScrollY();
         int viewBottom = viewTop + vScroll.getHeight();
-        if (top < viewTop) vScroll.scrollTo(0, Math.max(0, top - dp(8)));
-        else if (bottom > viewBottom) vScroll.scrollTo(0, Math.max(0, bottom - vScroll.getHeight() + dp(8)));
+        if (top < viewTop) vScroll.smoothScrollTo(0, Math.max(0, top - dp(8)));
+        else if (bottom > viewBottom) vScroll.smoothScrollTo(0, Math.max(0, bottom - vScroll.getHeight() + dp(8)));
     }
 
     private LinearLayout.LayoutParams topBarLp() {
@@ -528,9 +507,12 @@ public class MainActivity extends Activity {
         }});
         editor.setOnFocusChangeListener((v, hasFocus) -> {
             updateCodeKeys();
-            if (hasFocus) scheduleScrollToCursor();
+            if (hasFocus) {
+                handler.postDelayed(() -> ensureCursorVisible(), 300);
+                handler.postDelayed(() -> ensureCursorVisible(), 600);
+            }
         });
-        applyWrapMode();
+        applyEditorPadding();
         hScroll = new EditorHScrollView(this);
         hScroll.setFillViewport(true);
         hScroll.setHorizontalScrollBarEnabled(false);
@@ -651,9 +633,9 @@ public class MainActivity extends Activity {
                 String folder = prefs.getString("previewFolder", "");
                 if (!folder.isEmpty()) {
                     try {
-                        Uri doc = fileIO.findInTree(Uri.parse(folder), path);
+                        Uri doc = findInTree(Uri.parse(folder), path);
                         if (doc != null) {
-                            return new WebResourceResponse(fileIO.mimeForPath(path), "UTF-8",
+                            return new WebResourceResponse(mimeForPath(path), "UTF-8",
                                     getContentResolver().openInputStream(doc));
                         }
                     } catch (Exception ignored) {}
@@ -801,7 +783,7 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    boolean guardEdit() {
+    private boolean guardEdit() {
         if (active != null && active.readOnly) {
             toast("Read-only");
             return false;
@@ -814,10 +796,8 @@ public class MainActivity extends Activity {
         int a = Math.max(0, editor.getSelectionStart());
         int b = Math.max(0, editor.getSelectionEnd());
         int from = Math.min(a, b), to = Math.max(a, b);
-        mutate(() -> {
-            editor.getText().replace(from, to, s);
-            editor.setSelection(from + s.length());
-        });
+        editor.getText().replace(from, to, s);
+        editor.setSelection(from + s.length());
     }
 
     private void updateCodeKeys() {
@@ -894,41 +874,15 @@ public class MainActivity extends Activity {
         pane.addView(sv, new LinearLayout.LayoutParams(-1, -1));
     }
 
-    private void updateGutterWidth() {
-        if (editor == null) return;
-        int lines = Math.max(1, newlineCount + 1);
-        int digits = String.valueOf(lines).length();
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setTypeface(Typeface.MONOSPACE);
-        p.setTextSize(editor.getTextSize() * 0.82f);
-        float digitW = p.measureText("0");
-        int gw = Math.round(dp(12) + digits * digitW + dp(8));
-        gw = Math.max(gw, dp(28));
-        if (editor.gutterWidth != gw) {
-            editor.gutterWidth = gw;
-            applyEditorPadding();
-        }
-    }
-
     private void applyEditorPadding() {
-        int left = showLines ? editor.gutterWidth + dp(10) : dp(16);
-        editor.setPadding(left, dp(14), dp(16), dp(120));
+        editor.setPadding(showLines ? dp(56) : dp(16), dp(14), dp(16), dp(120));
     }
 
-    private void mutate(Runnable r) {
-        loading = true;
-        try {
-            r.run();
-        } finally {
-            loading = false;
-        }
+    private Doc newDoc(String name, String content, boolean dirty) {
+        return new Doc(nextId++, name, content, dirty, detectType(name, content));
     }
 
-    Doc newDoc(String name, String content, boolean dirty) {
-        return new Doc(nextId++, name, content, dirty, fileIO.detectType(name, content));
-    }
-
-    void addDoc(Doc d) {
+    private void addDoc(Doc d) {
         syncActive();
         docs.add(d);
         active = d;
@@ -937,7 +891,7 @@ public class MainActivity extends Activity {
         scheduleSave();
     }
 
-    void syncActive() {
+    private void syncActive() {
         if (active == null || editor == null) return;
         if (editorStale) {
             active.content = editor.getText().toString();
@@ -948,17 +902,17 @@ public class MainActivity extends Activity {
         active.scrollY = vScroll.getScrollY();
     }
 
-    void loadActive() {
-        mutate(() -> editor.setText(active.content));
+    private void loadActive() {
+        loading = true;
+        editor.setText(active.content);
+        loading = false;
         editorStale = false;
         linesDirty = true;
-        ensureLines();
-        updateGutterWidth();
         prevHlFrom = 0;
         prevHlTo = 0;
         int len = active.content.length();
         editor.setSelection(Math.min(active.selStart, len), Math.min(active.selEnd, len));
-        if (!wrap) remeasureWidth();
+        updateEditorWidth();
         vScroll.post(() -> vScroll.scrollTo(0, active.scrollY));
         renderTabs();
         updatePos();
@@ -987,11 +941,11 @@ public class MainActivity extends Activity {
         if (d == active) syncActive();
         if (d.dirty && !d.content.isEmpty()) {
             new AlertDialog.Builder(this)
-                    .setTitle("Close " + d.name)
-                    .setMessage("This file has unsaved changes. Close it anyway?")
-                    .setPositiveButton("Close", (di, w) -> doClose(d))
-                    .setNegativeButton("Cancel", null)
-                    .show();
+                .setTitle("Close " + d.name)
+                .setMessage("This file has unsaved changes. Close it anyway?")
+                .setPositiveButton("Close", (di, w) -> doClose(d))
+                .setNegativeButton("Cancel", null)
+                .show();
             return;
         }
         doClose(d);
@@ -1080,7 +1034,7 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    String uniqueName(String base, String ext) {
+    private String uniqueName(String base, String ext) {
         String n = base + "." + ext;
         int i = 2;
         while (hasName(n)) { n = base + "-" + i + "." + ext; i++; }
@@ -1091,14 +1045,16 @@ public class MainActivity extends Activity {
         if (active == null || active.readOnly) return;
         boolean changed = false;
         if (!active.dirty) { active.dirty = true; changed = true; }
-        if (active.uri == null && !active.typeLocked && fileIO.extOf(active.name).equals("txt")) scheduleType();
+        if (active.uri == null && !active.typeLocked && extOf(active.name).equals("txt")) scheduleType();
         if (changed) renderTabs();
         if (bulk) {
             clearHighlightSpans();
             scheduleDeferred();
         } else {
-            scheduleScrollToCursor();
-            scheduleDeferred();
+            updatePos();
+            updateStats();
+            if (findOpen) scheduleDeferred();
+            scheduleWidth();
         }
         scheduleHighlight();
         scheduleSave();
@@ -1110,10 +1066,42 @@ public class MainActivity extends Activity {
             updatePos();
             updateStats();
             if (findOpen) computeMatches(false);
-            updateGutterWidth();
-            if (!wrap) remeasureWidth();
+            updateEditorWidth();
         };
-        handler.postDelayed(deferredTask, 300);
+        handler.postDelayed(deferredTask, 400);
+    }
+
+    private void clearHighlightSpans() {
+        Editable e = editor.getText();
+        int from = Math.max(0, Math.min(prevHlFrom, e.length()));
+        int to = Math.max(from, Math.min(prevHlTo, e.length()));
+        if (to > from) {
+            ForegroundColorSpan[] old = e.getSpans(from, to, ForegroundColorSpan.class);
+            for (ForegroundColorSpan s : old) e.removeSpan(s);
+        }
+        prevHlFrom = 0;
+        prevHlTo = 0;
+    }
+
+    private void scheduleType() {
+        if (typeTask != null) handler.removeCallbacks(typeTask);
+        typeTask = () -> detectActiveType();
+        handler.postDelayed(typeTask, 400);
+    }
+
+    private void detectActiveType() {
+        if (active == null || active.uri != null || active.typeLocked || !extOf(active.name).equals("txt")) return;
+        int n = Math.min(editor.length(), 8000);
+        String t = sniffType(editor.getText().subSequence(0, n).toString());
+        if (t.equals(active.type)) return;
+        active.type = t;
+        if (active.name.matches("untitled(-\\d+)\\.txt")) {
+            String renamed = uniqueName("untitled", t);
+            if (!renamed.equals(active.name)) active.name = renamed;
+        }
+        renderTabs();
+        updatePos();
+        scheduleHighlight();
     }
 
     private void ensureLines() {
@@ -1190,72 +1178,52 @@ public class MainActivity extends Activity {
         if (!guardEdit()) return;
         int start = editor.getSelectionStart(), end = editor.getSelectionEnd();
         Editable text = editor.getText();
-        if (start == end && !shift) {
-            mutate(() -> text.replace(start, end, "  "));
-            return;
-        }
+        if (start == end && !shift) { text.replace(start, end, "  "); return; }
         int ls = start;
         while (ls > 0 && text.charAt(ls - 1) != '\n') ls--;
         String block = text.subSequence(ls, end).toString();
         String changed = shift ? block.replaceAll("(?m)^ {1,2}", "") : block.replaceAll("(?m)^", "  ");
-        final int fls = ls;
-        mutate(() -> {
-            text.replace(fls, end, changed);
-            editor.setSelection(fls, fls + changed.length());
-        });
+        text.replace(ls, end, changed);
+        editor.setSelection(ls, ls + changed.length());
     }
 
-    private void applyWrapMode() {
-        if (editor == null || hScroll == null) return;
-        if (wrap) {
-            editor.setHorizontallyScrolling(false);
-            editor.setLayoutParams(new HorizontalScrollView.LayoutParams(-1, -2));
-            hScroll.setFillViewport(true);
-            hScroll.setHorizontalScrollBarEnabled(false);
-        } else {
-            editor.setHorizontallyScrolling(true);
-            hScroll.setFillViewport(false);
-            hScroll.setHorizontalScrollBarEnabled(true);
-            remeasureWidth();
-        }
+    private void scheduleWidth() {
+        if (wrap) return;
+        if (widthTask != null) handler.removeCallbacks(widthTask);
+        widthTask = () -> updateEditorWidth();
+        handler.postDelayed(widthTask, 300);
     }
 
-    private void remeasureWidth() {
-        if (wrap || editor == null || hScroll == null) return;
+    private void updateEditorWidth() {
         int viewport = hScroll.getWidth();
-        if (viewport == 0) { hScroll.post(this::remeasureWidth); return; }
-        Editable text = editor.getText();
-        int n = text.length();
-        char[] chars = new char[n];
-        text.getChars(0, n, chars, 0);
-        int bestStart = 0, bestEnd = 0, lineStart = 0;
-        for (int i = 0; i <= n; i++) {
-            if (i == n || chars[i] == '\n') {
-                if (i - lineStart > bestEnd - bestStart) { bestStart = lineStart; bestEnd = i; }
-                lineStart = i + 1;
+        if (viewport == 0) { hScroll.post(() -> updateEditorWidth()); return; }
+        int width = viewport;
+        if (!wrap) {
+            Editable text = editor.getText();
+            int n = text.length();
+            char[] chars = new char[n];
+            text.getChars(0, n, chars, 0);
+            int bestStart = 0, bestEnd = 0, lineStart = 0;
+            for (int i = 0; i <= n; i++) {
+                if (i == n || chars[i] == '\n') {
+                    if (i - lineStart > bestEnd - bestStart) { bestStart = lineStart; bestEnd = i; }
+                    lineStart = i + 1;
+                }
             }
+            Paint p = new Paint();
+            p.setTypeface(Typeface.MONOSPACE);
+            p.setTextSize(editor.getTextSize());
+            float max = p.measureText(chars, bestStart, bestEnd - bestStart);
+            width = Math.max(viewport, (int) max + editor.getPaddingLeft() + editor.getPaddingRight() + dp(24));
         }
-        Paint p = new Paint();
-        p.setTypeface(Typeface.MONOSPACE);
-        p.setTextSize(editor.getTextSize());
-        float max = p.measureText(chars, bestStart, bestEnd - bestStart);
-        int width = Math.max(viewport, (int) max + editor.getPaddingLeft() + editor.getPaddingRight() + dp(24));
         editor.setLayoutParams(new HorizontalScrollView.LayoutParams(width, -2));
+        hScroll.setHorizontalScrollBarEnabled(!wrap);
     }
 
     private void scheduleHighlight() {
         if (highlightTask != null) handler.removeCallbacks(highlightTask);
         highlightTask = () -> applyHighlight();
         handler.postDelayed(highlightTask, 250);
-    }
-
-    private Pattern cached(String regex) {
-        Pattern p = patternCache.get(regex);
-        if (p == null) {
-            p = Pattern.compile(regex);
-            patternCache.put(regex, p);
-        }
-        return p;
     }
 
     private void computeHighlightWindow(String t) {
@@ -1298,108 +1266,106 @@ public class MainActivity extends Activity {
         prevHlFrom = hlFrom;
         prevHlTo = hlTo;
         String type = active.type;
-        mutate(() -> {
-            if (type.equals("html")) {
-                highlightHtml(e, t);
-                return;
+        if (type.equals("html")) {
+            highlightHtml(e, t);
+            return;
+        }
+        if (type.equals("php") || type.equals("xml")) {
+            span(e, t, "</?[a-zA-Z][^>\\s]*", cTag);
+            span(e, t, "\\s[a-zA-Z-]+(?==)", cKw);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            if (type.equals("php")) {
+                span(e, t, "\\$[a-zA-Z_]\\w*", cTag);
+                span(e, t, "\\b(echo|function|return|if|else|foreach|while|class|new|public|private|static|try|catch|as|use|namespace|true|false|null|require|include|isset|empty|array)\\b", cKw);
             }
-            if (type.equals("php") || type.equals("xml")) {
-                span(e, t, "</?[a-zA-Z][^>\\s]*", cTag);
-                span(e, t, "\\s[a-zA-Z-]+(?==)", cKw);
-                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-                if (type.equals("php")) {
-                    span(e, t, "\\$[a-zA-Z_]\\w*", cTag);
-                    span(e, t, "\\b(echo|function|return|if|else|foreach|while|class|new|public|private|static|try|catch|as|use|namespace|true|false|null|require|include|isset|empty|array)\\b", cKw);
-                }
-                span(e, t, "<!--[\\s\\S]*?-->", cCom);
-                return;
-            }
-            if (type.equals("css")) {
-                span(e, t, "[.#]?[a-zA-Z][\\w-]*(?=\\s*[,{])", cTag);
-                span(e, t, "[a-zA-Z-]+(?=\\s*:)", cKw);
-                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-                span(e, t, "#[0-9a-fA-F]{3,8}\\b|\\b\\d+(\\.\\d+)?(px|em|rem|%|vh|vw|s|ms)?\\b", cNum);
-                span(e, t, "/\\*[\\s\\S]*?\\*/", cCom);
-                return;
-            }
-            if (type.equals("md")) {
-                span(e, t, "(?m)^#{1,6} .*$", cTag);
-                span(e, t, "\\*\\*[^*]+\\*\\*|`[^`]+`", cStr);
-                span(e, t, "\\[[^\\]]+\\]\\([^)]+\\)", cKw);
-                return;
-            }
-            if (type.equals("yaml")) {
-                span(e, t, "(?m)^\\s*-?\\s*[a-zA-Z_][\\w-]*(?=\\s*:)", cTag);
-                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-                span(e, t, "\\b(true|false|null|yes|no|on|off)\\b", cKw);
-                span(e, t, "\\b\\d+(\\.\\d+)?\\b", cNum);
-                span(e, t, "#[^\\n]*", cCom);
-                return;
-            }
-            if (type.equals("ini")) {
-                span(e, t, "(?m)^\\s*\\[[^\\]\\n]+\\]", cTag);
-                span(e, t, "(?m)^\\s*[A-Za-z_][\\w.-]*(?=\\s*[=:])", cKw);
-                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-                span(e, t, "\\b\\d+(\\.\\d+)?\\b", cNum);
-                span(e, t, "(?m)[#;][^\\n]*", cCom);
-                return;
-            }
-            if (type.equals("make")) {
-                span(e, t, "(?m)^[A-Za-z0-9_./%+-]+(?=\\s*:(?!=))", cTag);
-                span(e, t, "\\$[({][^)}]*[)}]|\\$[@<^?*%]", cNum);
-                span(e, t, "\\b(ifeq|ifneq|ifdef|ifndef|else|endif|include|define|endef|export|unexport|override|vpath)\\b", cKw);
-                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-                span(e, t, "#[^\\n]*", cCom);
-                return;
-            }
-            if (type.equals("docker")) {
-                span(e, t, "(?im)^\\s*(FROM|RUN|CMD|LABEL|MAINTAINER|EXPOSE|ENV|ADD|COPY|ENTRYPOINT|VOLUME|USER|WORKDIR|ARG|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL)\\b", cKw);
-                span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
-                span(e, t, "\\$\\{?[A-Za-z_]\\w*\\}?", cTag);
-                span(e, t, "(?m)^\\s*#[^\\n]*", cCom);
-                return;
-            }
-            if (type.equals("diff")) {
-                span(e, t, "(?m)^\\+[^\\n]*", cStr);
-                span(e, t, "(?m)^-[^\\n]*", cRed);
-                span(e, t, "(?m)^@@[^\\n]*", cTag);
-                span(e, t, "(?m)^(diff|index|---|\\+\\+\\+)[^\\n]*", cCom);
-                return;
-            }
-            span(e, t, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
-            span(e, t, keywordsFor(type), cKw);
-            span(e, t, "\\b0[xX][0-9a-fA-F]+\\b|\\b\\d+(\\.\\d+)?[fFlLuU]*\\b", cNum);
-            if (type.equals("json")) span(e, t, "\"[^\"]+\"(?=\\s*:)", cTag);
-            if (type.equals("sh")) span(e, t, "\\$\\{?[a-zA-Z_]\\w*\\}?|\\$[0-9@#?]", cTag);
-            if (type.equals("py")) span(e, t, "@[a-zA-Z_]\\w*", cTag);
-            if (type.equals("perl")) span(e, t, "[$@%][a-zA-Z_]\\w*", cTag);
-            if (type.equals("ruby")) span(e, t, ":[a-zA-Z_]\\w*|@{1,2}[a-zA-Z_]\\w*", cTag);
-            if (type.equals("powershell")) span(e, t, "\\$\\{?[\\w:]+\\}?", cTag);
-            if (type.equals("bat")) {
-                span(e, t, "%[\\w~]+%|%%[\\w~]+", cTag);
-                span(e, t, "(?m)^\\s*:\\w+", cTag);
-            }
-            if (type.equals("graphql")) span(e, t, "\\$[a-zA-Z_]\\w*", cTag);
-            if (type.equals("elixir")) span(e, t, ":[a-zA-Z_]\\w*|@[a-zA-Z_]\\w*", cTag);
-            if (type.equals("clojure")) span(e, t, ":[a-zA-Z_][\\w-]*", cTag);
-            if (type.equals("rust")) span(e, t, "\\b[a-zA-Z_]\\w*!(?!=)", cTag);
-            if (type.equals("asm")) span(e, t, "(?m)^[A-Za-z_.][\\w.]*:", cTag);
-            if (type.equals("hcl")) span(e, t, "\\b(var|local|module|data|count|each)\\.[\\w-]+", cTag);
-            span(e, t, commentsFor(type), cCom);
-        });
+            span(e, t, "<!--[\\s\\S]*?-->", cCom);
+            return;
+        }
+        if (type.equals("css")) {
+            span(e, t, "[.#]?[a-zA-Z][\\w-]*(?=\\s*[,{])", cTag);
+            span(e, t, "[a-zA-Z-]+(?=\\s*:)", cKw);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            span(e, t, "#[0-9a-fA-F]{3,8}\\b|\\b\\d+(\\.\\d+)?(px|em|rem|%|vh|vw|s|ms)?\\b", cNum);
+            span(e, t, "/\\*[\\s\\S]*?\\*/", cCom);
+            return;
+        }
+        if (type.equals("md")) {
+            span(e, t, "(?m)^#{1,6} .*$", cTag);
+            span(e, t, "\\*\\*[^*]+\\*\\*|`[^`]+`", cStr);
+            span(e, t, "\\[[^\\]]+\\]\\([^)]+\\)", cKw);
+            return;
+        }
+        if (type.equals("yaml")) {
+            span(e, t, "(?m)^\\s*-?\\s*[a-zA-Z_][\\w-]*(?=\\s*:)", cTag);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            span(e, t, "\\b(true|false|null|yes|no|on|off)\\b", cKw);
+            span(e, t, "\\b\\d+(\\.\\d+)?\\b", cNum);
+            span(e, t, "#[^\\n]*", cCom);
+            return;
+        }
+        if (type.equals("ini")) {
+            span(e, t, "(?m)^\\s*\\[[^\\]\\n]+\\]", cTag);
+            span(e, t, "(?m)^\\s*[A-Za-z_][\\w.-]*(?=\\s*[=:])", cKw);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            span(e, t, "\\b\\d+(\\.\\d+)?\\b", cNum);
+            span(e, t, "(?m)[#;][^\\n]*", cCom);
+            return;
+        }
+        if (type.equals("make")) {
+            span(e, t, "(?m)^[A-Za-z0-9_./%+-]+(?=\\s*:(?!=))", cTag);
+            span(e, t, "\\$[({][^)}]*[)}]|\\$[@<^?*%]", cNum);
+            span(e, t, "\\b(ifeq|ifneq|ifdef|ifndef|else|endif|include|define|endef|export|unexport|override|vpath)\\b", cKw);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            span(e, t, "#[^\\n]*", cCom);
+            return;
+        }
+        if (type.equals("docker")) {
+            span(e, t, "(?im)^\\s*(FROM|RUN|CMD|LABEL|MAINTAINER|EXPOSE|ENV|ADD|COPY|ENTRYPOINT|VOLUME|USER|WORKDIR|ARG|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL)\\b", cKw);
+            span(e, t, "\"[^\"]*\"|'[^']*'", cStr);
+            span(e, t, "\\$\\{?[A-Za-z_]\\w*\\}?", cTag);
+            span(e, t, "(?m)^\\s*#[^\\n]*", cCom);
+            return;
+        }
+        if (type.equals("diff")) {
+            span(e, t, "(?m)^\\+[^\\n]*", cStr);
+            span(e, t, "(?m)^-[^\\n]*", cRed);
+            span(e, t, "(?m)^@@[^\\n]*", cTag);
+            span(e, t, "(?m)^(diff|index|---|\\+\\+\\+)[^\\n]*", cCom);
+            return;
+        }
+        span(e, t, "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`", cStr);
+        span(e, t, keywordsFor(type), cKw);
+        span(e, t, "\\b0[xX][0-9a-fA-F]+\\b|\\b\\d+(\\.\\d+)?[fFlLuU]*\\b", cNum);
+        if (type.equals("json")) span(e, t, "\"[^\"]+\"(?=\\s*:)", cTag);
+        if (type.equals("sh")) span(e, t, "\\$\\{?[a-zA-Z_]\\w*\\}?|\\$[0-9@#?]", cTag);
+        if (type.equals("py")) span(e, t, "@[a-zA-Z_]\\w*", cTag);
+        if (type.equals("perl")) span(e, t, "[$@%][a-zA-Z_]\\w*", cTag);
+        if (type.equals("ruby")) span(e, t, ":[a-zA-Z_]\\w*|@{1,2}[a-zA-Z_]\\w*", cTag);
+        if (type.equals("powershell")) span(e, t, "\\$\\{?[\\w:]+\\}?", cTag);
+        if (type.equals("bat")) {
+            span(e, t, "%[\\w~]+%|%%[\\w~]+", cTag);
+            span(e, t, "(?m)^\\s*:\\w+", cTag);
+        }
+        if (type.equals("graphql")) span(e, t, "\\$[a-zA-Z_]\\w*", cTag);
+        if (type.equals("elixir")) span(e, t, ":[a-zA-Z_]\\w*|@[a-zA-Z_]\\w*", cTag);
+        if (type.equals("clojure")) span(e, t, ":[a-zA-Z_][\\w-]*", cTag);
+        if (type.equals("rust")) span(e, t, "\\b[a-zA-Z_]\\w*!(?!=)", cTag);
+        if (type.equals("asm")) span(e, t, "(?m)^[A-Za-z_.][\\w.]*:", cTag);
+        if (type.equals("hcl")) span(e, t, "\\b(var|local|module|data|count|each)\\.[\\w-]+", cTag);
+        span(e, t, commentsFor(type), cCom);
     }
 
     private void highlightHtml(Editable e, String t) {
         List<Region> regions = new ArrayList<Region>();
-        Matcher ms = cached("(?is)<script\\b([^>]*)>(.*?)</script\\s*>").matcher(t);
+        Matcher ms = Pattern.compile("(?is)<script\\b([^>]*)>(.*?)</script\\s*>").matcher(t);
         while (ms.find()) {
             String attrs = ms.group(1).toLowerCase();
             String lang = attrs.contains("application/json") ? "json" : "js";
             regions.add(new Region(ms.start(2), ms.end(2), lang));
         }
-        ms = cached("(?is)<style\\b[^>]*>(.*?)</style\\s*>").matcher(t);
+        ms = Pattern.compile("(?is)<style\\b[^>]*>(.*?)</style\\s*>").matcher(t);
         while (ms.find()) regions.add(new Region(ms.start(1), ms.end(1), "css"));
-        ms = cached("(?s)<\\?php(.*?)(?:\\?>|$)").matcher(t);
+        ms = Pattern.compile("(?s)<\\?php(.*?)(?:\\?>|$)").matcher(t);
         while (ms.find()) regions.add(new Region(ms.start(1), ms.end(1), "php"));
         Collections.sort(regions, (a, b) -> Integer.compare(a.start, b.start));
         int pos = hlFrom;
@@ -1557,45 +1523,10 @@ public class MainActivity extends Activity {
 
     private void spanSub(Editable e, String t, int from, int to, String regex, int color) {
         if (from >= to) return;
-        Matcher m = cached(regex).matcher(t.substring(from, to));
+        Matcher m = Pattern.compile(regex).matcher(t.substring(from, to));
         while (m.find()) {
             e.setSpan(new ForegroundColorSpan(color), from + m.start(), from + m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-    }
-
-    private void clearHighlightSpans() {
-        Editable e = editor.getText();
-        int from = Math.max(0, Math.min(prevHlFrom, e.length()));
-        int to = Math.max(from, Math.min(prevHlTo, e.length()));
-        if (to > from) {
-            mutate(() -> {
-                ForegroundColorSpan[] old = e.getSpans(from, to, ForegroundColorSpan.class);
-                for (ForegroundColorSpan s : old) e.removeSpan(s);
-            });
-        }
-        prevHlFrom = 0;
-        prevHlTo = 0;
-    }
-
-    private void scheduleType() {
-        if (typeTask != null) handler.removeCallbacks(typeTask);
-        typeTask = () -> detectActiveType();
-        handler.postDelayed(typeTask, 400);
-    }
-
-    private void detectActiveType() {
-        if (active == null || active.uri != null || active.typeLocked || !fileIO.extOf(active.name).equals("txt")) return;
-        int n = Math.min(editor.length(), 8000);
-        String t = fileIO.sniffType(editor.getText().subSequence(0, n).toString());
-        if (t.equals(active.type)) return;
-        active.type = t;
-        if (active.name.matches("untitled(-\\d+)?\\.txt")) {
-            String renamed = uniqueName("untitled", t);
-            if (!renamed.equals(active.name)) active.name = renamed;
-        }
-        renderTabs();
-        updatePos();
-        scheduleHighlight();
     }
 
     private int rippleColor() {
@@ -1619,21 +1550,6 @@ public class MainActivity extends Activity {
         mask.setCornerRadius(dp(10));
         mask.setColor(0xFFFFFFFF);
         return new RippleDrawable(ColorStateList.valueOf(rippleColor()), content, mask);
-    }
-
-    private GradientDrawable btnMask() {
-        GradientDrawable mask = new GradientDrawable();
-        mask.setCornerRadius(dp(10));
-        mask.setColor(0xFFFFFFFF);
-        return mask;
-    }
-
-    private GradientDrawable round(int fill, int stroke, int radius) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fill);
-        g.setCornerRadius(dp(radius));
-        g.setStroke(dp(1), stroke);
-        return g;
     }
 
     private void applyTheme() {
@@ -1726,6 +1642,21 @@ public class MainActivity extends Activity {
         editor.invalidate();
     }
 
+    private GradientDrawable btnMask() {
+        GradientDrawable mask = new GradientDrawable();
+        mask.setCornerRadius(dp(10));
+        mask.setColor(0xFFFFFFFF);
+        return mask;
+    }
+
+    private GradientDrawable round(int fill, int stroke, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(radius));
+        g.setStroke(dp(1), stroke);
+        return g;
+    }
+
     private void openDrawer() {
         hideKeyboardAndHandle();
         buildDrawer();
@@ -1751,11 +1682,11 @@ public class MainActivity extends Activity {
     private void closePanes() {
         if (drawer.getVisibility() == View.VISIBLE) {
             drawer.animate().translationX(-dp(300)).setDuration(180)
-                    .withEndAction(() -> drawer.setVisibility(View.GONE)).start();
+                .withEndAction(() -> drawer.setVisibility(View.GONE)).start();
         }
         if (rightPane.getVisibility() == View.VISIBLE) {
             rightPane.animate().translationX(dp(300)).setDuration(180)
-                    .withEndAction(() -> rightPane.setVisibility(View.GONE)).start();
+                .withEndAction(() -> rightPane.setVisibility(View.GONE)).start();
         }
         scrim.setVisibility(View.GONE);
     }
@@ -1824,7 +1755,7 @@ public class MainActivity extends Activity {
         saveAsBtn.setOnClickListener(v -> { closePanes(); saveDoc(true); });
         saveAllBtn.setOnClickListener(v -> { closePanes(); saveAll(); });
         inner.addView(sectionLabel("RECENT"));
-        List<String[]> recents = fileIO.loadRecents();
+        List<String[]> recents = loadRecents();
         if (recents.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("Files you open will appear here");
@@ -1841,14 +1772,14 @@ public class MainActivity extends Activity {
         if (!recents.isEmpty()) {
             View clearHist = paneRow("Clear history", "danger");
             clearHist.setOnClickListener(v -> new AlertDialog.Builder(this)
-                    .setTitle("Clear history")
-                    .setMessage("Remove all recent files from this list? Open files are not affected.")
-                    .setPositiveButton("Clear", (di, w) -> {
-                        prefs.edit().remove("recents").apply();
-                        buildDrawer();
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show());
+                .setTitle("Clear history")
+                .setMessage("Remove all recent files from this list? Open files are not affected.")
+                .setPositiveButton("Clear", (di, w) -> {
+                    prefs.edit().remove("recents").apply();
+                    buildDrawer();
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
             inner.addView(clearHist);
         }
         inner.addView(sectionLabel("SETTINGS"));
@@ -1856,15 +1787,14 @@ public class MainActivity extends Activity {
         inner.addView(settingRow("Word wrap", wrap ? "On" : "Off", () -> {
             wrap = !wrap;
             prefs.edit().putBoolean("wrap", wrap).apply();
-            applyWrapMode();
+            updateEditorWidth();
             buildDrawer();
         }));
         inner.addView(settingRow("Line numbers", showLines ? "On" : "Off", () -> {
             showLines = !showLines;
             prefs.edit().putBoolean("lines", showLines).apply();
-            updateGutterWidth();
             applyEditorPadding();
-            if (!wrap) remeasureWidth();
+            updateEditorWidth();
             editor.invalidate();
             buildDrawer();
         }));
@@ -1895,8 +1825,7 @@ public class MainActivity extends Activity {
                 fontSize = progress + 11;
                 fontValue.setText(fontSize + "sp");
                 editor.setTextSize(fontSize);
-                updateGutterWidth();
-                if (!wrap) remeasureWidth();
+                updateEditorWidth();
             }
             public void onStartTrackingTouch(SeekBar sb) {}
             public void onStopTrackingTouch(SeekBar sb) {
@@ -2024,23 +1953,23 @@ public class MainActivity extends Activity {
         clearBtn.setOnClickListener(v -> { closePanes(); clearDoc(); });
         closeBtn.setOnClickListener(v -> { closePanes(); closeDoc(active); });
     }
-    
+
     private void showLanguageChooser() {
         if (active == null) return;
         String[] labels = new String[LANGS.length];
         for (int i = 0; i < LANGS.length; i++) labels[i] = LANGS[i].toUpperCase();
         new AlertDialog.Builder(this)
-                .setTitle("Language")
-                .setItems(labels, (d, which) -> {
-                    active.type = LANGS[which];
-                    active.typeLocked = true;
-                    renderTabs();
-                    updatePos();
-                    scheduleHighlight();
-                    saveSession();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+            .setTitle("Language")
+            .setItems(labels, (d, which) -> {
+                active.type = LANGS[which];
+                active.typeLocked = true;
+                renderTabs();
+                updatePos();
+                scheduleHighlight();
+                saveSession();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     private View settingRow(String label, String value, Runnable action) {
@@ -2093,6 +2022,36 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private List<String[]> loadRecents() {
+        List<String[]> out = new ArrayList<String[]>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("recents", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                out.add(new String[]{o.optString("uri"), o.optString("name")});
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private void rememberRecent(Uri uri, String name) {
+        try {
+            JSONArray arr = new JSONArray();
+            JSONObject first = new JSONObject();
+            first.put("uri", uri.toString());
+            first.put("name", name);
+            arr.put(first);
+            for (String[] r : loadRecents()) {
+                if (r[0].equals(uri.toString()) || arr.length() >= 10) continue;
+                JSONObject o = new JSONObject();
+                o.put("uri", r[0]);
+                o.put("name", r[1]);
+                arr.put(o);
+            }
+            prefs.edit().putString("recents", arr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
     private void pickOpen() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -2103,7 +2062,7 @@ public class MainActivity extends Activity {
 
     private String suggestedSaveName() {
         String name = active.name;
-        String ext = fileIO.extOf(name);
+        String ext = extOf(name);
         if (!active.type.equals("txt") && ext.equals("txt")) {
             name = name.substring(0, name.length() - 4) + "." + active.type;
         } else if (ext.isEmpty() && !active.type.equals("txt")) {
@@ -2116,14 +2075,14 @@ public class MainActivity extends Activity {
         if (active == null) return;
         syncActive();
         if (!saveAs && active.uri != null) {
-            if (fileIO.externalChanged(active)) {
+            if (externalChanged(active)) {
                 new AlertDialog.Builder(this)
-                        .setTitle("File changed on disk")
-                        .setMessage(active.name + " was modified outside the editor.")
-                        .setPositiveButton("Overwrite", (d, w) -> writeActive())
-                        .setNeutralButton("Revert", (d, w) -> doRevert(active))
-                        .setNegativeButton("Cancel", null)
-                        .show();
+                    .setTitle("File changed on disk")
+                    .setMessage(active.name + " was modified outside the editor.")
+                    .setPositiveButton("Overwrite", (d, w) -> writeActive())
+                    .setNeutralButton("Revert", (d, w) -> doRevert(active))
+                    .setNegativeButton("Cancel", null)
+                    .show();
             } else {
                 writeActive();
             }
@@ -2138,8 +2097,8 @@ public class MainActivity extends Activity {
 
     private void writeActive() {
         try {
-            fileIO.writeUri(active.uri, active.content, active.charset);
-            fileIO.updateDocMeta(active);
+            writeUri(active.uri, active.content, active.charset);
+            updateDocMeta(active);
             active.dirty = false;
             renderTabs();
             saveSession();
@@ -2156,10 +2115,10 @@ public class MainActivity extends Activity {
         for (Doc d : docs) {
             if (!d.dirty) continue;
             if (d.uri == null) { needAs++; continue; }
-            if (fileIO.externalChanged(d)) { changed++; continue; }
+            if (externalChanged(d)) { changed++; continue; }
             try {
-                fileIO.writeUri(d.uri, d.content, d.charset);
-                fileIO.updateDocMeta(d);
+                writeUri(d.uri, d.content, d.charset);
+                updateDocMeta(d);
                 d.dirty = false;
                 saved++;
             } catch (Exception e) { failed++; }
@@ -2177,11 +2136,11 @@ public class MainActivity extends Activity {
         if (d == null || d.uri == null) { toast("No file on disk"); return; }
         if (d.dirty && !d.content.isEmpty()) {
             new AlertDialog.Builder(this)
-                    .setTitle("Revert file")
-                    .setMessage("Discard unsaved changes and reload " + d.name + "?")
-                    .setPositiveButton("Revert", (di, w) -> doRevert(d))
-                    .setNegativeButton("Cancel", null)
-                    .show();
+                .setTitle("Revert file")
+                .setMessage("Discard unsaved changes and reload " + d.name + "?")
+                .setPositiveButton("Revert", (di, w) -> doRevert(d))
+                .setNegativeButton("Cancel", null)
+                .show();
             return;
         }
         doRevert(d);
@@ -2189,21 +2148,66 @@ public class MainActivity extends Activity {
 
     private void doRevert(Doc d) {
         try {
-            String[] data = fileIO.readUriContent(d.uri);
+            String[] data = readUriContent(d.uri);
             d.content = data[0];
             d.charset = data[1];
             d.dirty = false;
             d.selStart = 0;
             d.selEnd = 0;
             d.scrollY = 0;
-            if (!d.typeLocked) d.type = fileIO.detectType(d.name, d.content);
-            fileIO.updateDocMeta(d);
+            if (!d.typeLocked) d.type = detectType(d.name, d.content);
+            updateDocMeta(d);
             if (d == active) loadActive();
             else renderTabs();
             saveSession();
             toast("Reverted " + d.name);
         } catch (Exception e) {
-            toast(e instanceof java.io.IOException && e.getMessage() != null ? e.getMessage() : "Could not revert file");
+            toast(e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Could not revert file");
+        }
+    }
+
+    private boolean externalChanged(Doc d) {
+        if (d.uri == null || d.mtime <= 0) return false;
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(d.uri,
+                new String[]{DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE},
+                null, null, null);
+            if (c != null && c.moveToFirst()) {
+                long m = c.getLong(0);
+                long s = c.getLong(1);
+                if (m > 0 && (m != d.mtime || (s > 0 && s != d.size))) return true;
+            }
+        } catch (Exception ignored) {
+        } finally { if (c != null) c.close(); }
+        return false;
+    }
+
+    private void updateDocMeta(Doc d) {
+        if (d.uri == null) return;
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(d.uri,
+                new String[]{DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_SIZE},
+                null, null, null);
+            if (c != null && c.moveToFirst()) {
+                d.mtime = c.getLong(0);
+                d.size = c.getLong(1);
+            }
+        } catch (Exception ignored) {
+        } finally { if (c != null) c.close(); }
+    }
+
+    private void writeUri(Uri uri, String text, String charset) throws Exception {
+        ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "wt");
+        if (pfd == null) throw new IOException("No file descriptor");
+        try {
+            FileOutputStream out = new FileOutputStream(pfd.getFileDescriptor());
+            out.write(text.getBytes(Charset.forName(charset)));
+            out.flush();
+            pfd.getFileDescriptor().sync();
+        } finally {
+            pfd.close();
         }
     }
 
@@ -2229,19 +2233,19 @@ public class MainActivity extends Activity {
             Uri uri = data.getData();
             if (uri == null || active == null) return;
             try {
-                fileIO.takeUriPerm(uri);
+                takePerm(uri);
                 syncActive();
-                fileIO.writeUri(uri, active.content, active.charset);
+                writeUri(uri, active.content, active.charset);
                 active.uri = uri;
-                fileIO.updateDocMeta(active);
-                String name = fileIO.displayName(uri);
+                updateDocMeta(active);
+                String name = displayName(uri);
                 if (name != null) {
                     active.name = name;
-                    active.type = fileIO.detectType(name, active.content);
+                    active.type = detectType(name, active.content);
                     active.typeLocked = false;
                 }
                 active.dirty = false;
-                fileIO.rememberRecent(uri, active.name);
+                rememberRecent(uri, active.name);
                 renderTabs();
                 updatePos();
                 saveSession();
@@ -2259,24 +2263,73 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void takePerm(Uri uri) {
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception ignored) {}
+    }
+
+    private String displayName(Uri uri) {
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, null, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) return c.getString(idx);
+            }
+        } catch (Exception ignored) {
+        } finally { if (c != null) c.close(); }
+        String seg = uri.getLastPathSegment();
+        if (seg != null && seg.contains("/")) seg = seg.substring(seg.lastIndexOf('/') + 1);
+        return seg;
+    }
+
+    private String[] readUriContent(Uri uri) throws Exception {
+        InputStream in = getContentResolver().openInputStream(uri);
+        if (in == null) throw new IOException("Could not open file");
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            bos.write(buf, 0, n);
+            if (bos.size() > MAX_FILE) { in.close(); throw new IOException("File too large (max 5MB)"); }
+        }
+        in.close();
+        byte[] bytes = bos.toByteArray();
+        String text;
+        String charset = "UTF-8";
+        try {
+            text = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException ce) {
+            text = new String(bytes, StandardCharsets.ISO_8859_1);
+            charset = "ISO-8859-1";
+        }
+        if (text.indexOf('\0') >= 0) throw new IOException("Looks binary");
+        return new String[]{text, charset};
+    }
+
     private void openUri(Uri uri) {
         for (Doc d : docs) {
             if (uri.equals(d.uri)) { switchDoc(d); return; }
         }
-        fileIO.takeUriPerm(uri);
+        takePerm(uri);
         try {
-            String[] data = fileIO.readUriContent(uri);
+            String[] data = readUriContent(uri);
             String text = data[0];
             String charset = data[1];
-            String name = fileIO.displayName(uri);
+            String name = displayName(uri);
             if (name == null || name.isEmpty()) name = uniqueName("untitled", "txt");
-            if (fileIO.extOf(name).isEmpty()) name = name + "." + fileIO.detectType(name, text);
-            if (hasName(name)) name = uniqueName(name.replaceAll("\\.[^.]+$", ""), fileIO.extOf(name));
+            if (extOf(name).isEmpty()) name = name + "." + detectType(name, text);
+            if (hasName(name)) name = uniqueName(name.replaceAll("\\.[^.]+$", ""), extOf(name));
             Doc d = newDoc(name, text, false);
             d.uri = uri;
             d.charset = charset;
-            fileIO.updateDocMeta(d);
-            fileIO.rememberRecent(uri, name);
+            updateDocMeta(d);
+            rememberRecent(uri, name);
             if (active != null && active.uri == null && !active.dirty && active.content.isEmpty()
                     && active.name.matches("untitled(-\\d+)\\.txt") && docs.size() == 1) {
                 docs.remove(active);
@@ -2284,7 +2337,54 @@ public class MainActivity extends Activity {
             }
             addDoc(d);
         } catch (Exception e) {
-            toast(e instanceof java.io.IOException && e.getMessage() != null ? e.getMessage() : "Could not open file");
+            toast(e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Could not open file");
+        }
+    }
+
+    private Uri findInTree(Uri treeUri, String path) {
+        String[] parts = path.split("/");
+        String currentId = DocumentsContract.getTreeDocumentId(treeUri);
+        for (int i = 0; i < parts.length; i++) {
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentId);
+            Cursor c = null;
+            String foundId = null;
+            try {
+                c = getContentResolver().query(children,
+                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                    null, null, null);
+                if (c != null) {
+                    while (c.moveToNext()) {
+                        if (parts[i].equals(c.getString(1))) { foundId = c.getString(0); break; }
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally { if (c != null) c.close(); }
+            if (foundId == null) return null;
+            if (i == parts.length - 1) return DocumentsContract.buildDocumentUriUsingTree(treeUri, foundId);
+            currentId = foundId;
+        }
+        return null;
+    }
+
+    private String mimeForPath(String path) {
+        switch (extOf(path)) {
+            case "css": return "text/css";
+            case "js": case "mjs": return "text/javascript";
+            case "json": case "map": return "application/json";
+            case "html": case "htm": return "text/html";
+            case "png": return "image/png";
+            case "jpg": case "jpeg": return "image/jpeg";
+            case "gif": return "image/gif";
+            case "svg": return "image/svg+xml";
+            case "ico": return "image/x-icon";
+            case "webp": return "image/webp";
+            case "woff": return "font/woff";
+            case "woff2": return "font/woff2";
+            case "ttf": return "font/ttf";
+            case "txt": return "text/plain";
+            case "md": return "text/markdown";
+            default: return "application/octet-stream";
         }
     }
 
@@ -2427,8 +2527,8 @@ public class MainActivity extends Activity {
         if (matchIndex < 0 || matches.isEmpty()) { computeMatches(true); return; }
         int start = matches.get(matchIndex);
         int len = findInput.getText().length();
-        String rep = replaceInput.getText().toString();
-        mutate(() -> editor.getText().replace(start, Math.min(start + len, editor.getText().length()), rep));
+        editor.getText().replace(start, Math.min(start + len, editor.getText().length()),
+                replaceInput.getText().toString());
         computeMatches(false);
         if (!matches.isEmpty()) {
             matchIndex = Math.min(Math.max(matchIndex, 0), matches.size() - 1);
@@ -2455,7 +2555,9 @@ public class MainActivity extends Activity {
             count++;
         }
         sb.append(text, pos, text.length());
-        mutate(() -> editor.setText(sb.toString()));
+        loading = true;
+        editor.setText(sb.toString());
+        loading = false;
         linesDirty = true;
         editorStale = true;
         if (active != null) active.dirty = true;
@@ -2473,28 +2575,28 @@ public class MainActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setHint("Line number");
         new AlertDialog.Builder(this)
-                .setTitle("Go to line")
-                .setView(input)
-                .setPositiveButton("Go", (d, w) -> {
-                    try {
-                        int line = Integer.parseInt(input.getText().toString().trim());
-                        ensureLines();
-                        line = Math.max(1, Math.min(line, newlineCount + 1));
-                        int offset = line <= 1 ? 0 : newlines[line - 2] + 1;
-                        editor.requestFocus();
-                        editor.setSelection(Math.min(offset, editor.length()));
-                        scrollToCursor();
-                    } catch (Exception ignored) {}
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+            .setTitle("Go to line")
+            .setView(input)
+            .setPositiveButton("Go", (d, w) -> {
+                try {
+                    int line = Integer.parseInt(input.getText().toString().trim());
+                    ensureLines();
+                    line = Math.max(1, Math.min(line, newlineCount + 1));
+                    int offset = line <= 1 ? 0 : newlines[line - 2] + 1;
+                    editor.requestFocus();
+                    editor.setSelection(Math.min(offset, editor.length()));
+                    scrollToCursor();
+                } catch (Exception ignored) {}
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     private void duplicateDoc() {
         if (active == null) return;
         syncActive();
         String base = active.name.replaceAll("\\.[^.]+$", "");
-        String ext = fileIO.extOf(active.name);
+        String ext = extOf(active.name);
         if (ext.isEmpty()) ext = "txt";
         Doc d = newDoc(uniqueName(base + "-copy", ext), active.content, true);
         d.type = active.type;
@@ -2503,29 +2605,89 @@ public class MainActivity extends Activity {
     }
 
     private void copyAll() {
-    android.content.ClipboardManager cm =
-            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-    if (cm != null) {
-        cm.setPrimaryClip(ClipData.newPlainText(active == null ? "text" : active.name,
-                editor.getText().toString()));
-        toast("Copied");
-    }
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText(active == null ? "text" : active.name,
+                    editor.getText().toString()));
+            toast("Copied");
+        }
     }
 
     private void clearDoc() {
         if (!guardEdit()) return;
         if (editor.length() == 0) return;
         new AlertDialog.Builder(this)
-                .setTitle("Clear file")
-                .setMessage("Delete all text in " + active.name + "?")
-                .setPositiveButton("Clear", (d, w) -> {
-                    mutate(() -> {
-                        editor.getText().clear();
-                        editor.setSelection(0);
-                    });
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+            .setTitle("Clear file")
+            .setMessage("Delete all text in " + active.name + "?")
+            .setPositiveButton("Clear", (d, w) -> {
+                editor.getText().clear();
+                editor.setSelection(0);
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private String extOf(String name) {
+        if (name == null) return "";
+        String n = name.toLowerCase(Locale.US);
+        if (n.equals("dockerfile") || n.endsWith("/dockerfile")) return "docker";
+        if (n.equals("makefile") || n.endsWith("/makefile")) return "make";
+        int dot = n.lastIndexOf('.');
+        if (dot < 0 || dot == n.length() - 1) return "";
+        return n.substring(dot + 1);
+    }
+
+    private String detectType(String name, String content) {
+        String ext = extOf(name);
+        switch (ext) {
+            case "htm": return "html";
+            case "mjs": case "cjs": case "jsx": case "ts": case "tsx": return "js";
+            case "yml": return "yaml";
+            case "h": case "hpp": case "cc": case "cxx": return "cpp";
+            case "kts": return "kt";
+            case "rb": return "ruby";
+            case "rs": return "rust";
+            case "ps1": case "psm1": return "powershell";
+            case "cmd": return "bat";
+            case "toml": case "cfg": case "conf": case "properties": return "ini";
+            case "markdown": return "md";
+            case "svg": return "xml";
+            case "gql": return "graphql";
+            case "ex": case "exs": return "elixir";
+            case "hs": return "haskell";
+            case "clj": case "cljs": return "clojure";
+            case "fs": case "fsx": return "fsharp";
+            case "s": case "asm": return "asm";
+            case "tf": case "tfvars": return "hcl";
+            case "pl": case "pm": return "perl";
+            case "pyw": return "py";
+            case "bash": case "zsh": return "sh";
+        }
+        for (String lang : LANGS) if (lang.equals(ext)) return lang;
+        if (ext.equals("txt") || ext.isEmpty()) return sniffType(content == null ? "" :
+                content.substring(0, Math.min(content.length(), 8000)));
+        return "txt";
+    }
+
+    private String sniffType(String t) {
+        String s = t.trim().toLowerCase(Locale.US);
+        if (s.isEmpty()) return "txt";
+        if (s.startsWith("<!doctype html") || s.startsWith("<html") || s.contains("<body")
+                || s.contains("<div") || s.contains("<script")) return "html";
+        if (s.startsWith("<?xml") || (s.startsWith("<") && s.contains("</"))) return "xml";
+        if (s.startsWith("{") || s.startsWith("[")) {
+            try { new JSONObject(t); return "json"; } catch (Exception ignored) {}
+            try { new JSONArray(t); return "json"; } catch (Exception ignored) {}
+        }
+        if (s.startsWith("#!/bin/sh") || s.startsWith("#!/bin/bash") || s.startsWith("#!/usr/bin/env bash")) return "sh";
+        if (s.startsWith("#!/usr/bin/env python") || s.contains("\ndef ") || s.startsWith("import ")
+                && s.contains("print(")) return "py";
+        if (s.contains("function ") || s.contains("const ") || s.contains("=>")) return "js";
+        if (s.matches("(?s).*\\{[^}]*:[^}]*;.*\\}.*") && (s.contains("color") || s.contains("margin")
+                || s.contains("padding") || s.contains("display"))) return "css";
+        if (s.startsWith("# ") || s.contains("\n## ")) return "md";
+        return "txt";
     }
 
     private void scheduleSave() {
@@ -2556,9 +2718,9 @@ public class MainActivity extends Activity {
                 arr.put(o);
             }
             prefs.edit()
-                    .putString("session", arr.toString())
-                    .putInt("activeIndex", Math.max(0, docs.indexOf(active)))
-                    .apply();
+                .putString("session", arr.toString())
+                .putInt("activeIndex", Math.max(0, docs.indexOf(active)))
+                .apply();
         } catch (Exception ignored) {}
     }
 
@@ -2582,7 +2744,7 @@ public class MainActivity extends Activity {
                 String uri = o.optString("uri", "");
                 if (!uri.isEmpty()) {
                     d.uri = Uri.parse(uri);
-                    fileIO.updateDocMeta(d);
+                    updateDocMeta(d);
                 }
                 docs.add(d);
             }
@@ -2627,7 +2789,7 @@ public class MainActivity extends Activity {
         return new LinearLayout.LayoutParams(w, h);
     }
 
-    int dp(int v) {
+    private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
