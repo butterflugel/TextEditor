@@ -60,7 +60,7 @@ jobs:
             --java build/gen build/res.zip
           mapfile -d '' sources < <(find src build/gen -name '*.java' -print0 | sort -z)
           javac -encoding UTF-8 -source 8 -target 8 \
-            -bootclasspath "$AJ" -classpath "$AJ" \
+            -classpath "$AJ" \
             -Xlint:all -d build/classes "${sources[@]}"
           mapfile -d '' classes < <(find build/classes -name '*.class' -print0 | sort -z)
           "$BT/d8" --lib "$AJ" --min-api 26 --output build/dex "${classes[@]}"
