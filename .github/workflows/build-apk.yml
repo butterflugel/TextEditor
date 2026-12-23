@@ -50,7 +50,7 @@ jobs:
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           BT="$SDK/build-tools/$BUILD_TOOLS"
           AJ="$SDK/platforms/android-$ANDROID_API/android.jar"
-          mkdir -p build/gen build/classes build/dex
+          mkdir -p build/gen build/classes build/dex build/src
           trap 'rm -f build/debug.p12' EXIT
           "$BT/aapt2" compile --dir res -o build/res.zip
           "$BT/aapt2" link -o build/unsigned.apk -I "$AJ" \
@@ -58,7 +58,9 @@ jobs:
             --min-sdk-version 26 --target-sdk-version "$TARGET_SDK" \
             --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
             --java build/gen build/res.zip
-          mapfile -d '' sources < <(find src build/gen -name '*.java' -print0 | sort -z)
+          cp -r src/. build/src/
+          find build/src -name '*.java' -exec sed -i '1i package com.butterflugel.texteditor;' {} +
+          mapfile -d '' sources < <(find build/src build/gen -name '*.java' -print0 | sort -z)
           javac -encoding UTF-8 -source 8 -target 8 \
             -bootclasspath "$AJ" \
             -XDstringConcat=inline \
@@ -90,7 +92,7 @@ jobs:
           unzip -l "build/TextEditor-$VERSION_NAME.apk"
           "$BT/dexdump" build/dex/classes.dex > build/dexdump.txt
           grep -c "Class descriptor" build/dexdump.txt
-          if grep -q "LMainActivity;" build/dexdump.txt; then
+          if grep -q "Lcom/butterflugel/texteditor/MainActivity;" build/dexdump.txt; then
             echo "MainActivity found in dex"
           else
             echo "::error::MainActivity NOT in dex"
