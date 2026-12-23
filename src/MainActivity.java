@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +24,8 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -70,6 +73,32 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        try {
+            onCreateReal(savedInstanceState);
+        } catch (Throwable t) {
+            try {
+                super.onCreate(savedInstanceState);
+            } catch (Throwable ignored) {
+            }
+            StringWriter writer = new StringWriter();
+            t.printStackTrace(new PrintWriter(writer));
+            TextView view = new TextView(this);
+            view.setText(writer.toString());
+            view.setTextSize(11);
+            view.setTextIsSelectable(true);
+            view.setPadding(dp(16), dp(16), dp(16), dp(16));
+            ScrollView scroller = new ScrollView(this);
+            scroller.addView(view);
+            new AlertDialog.Builder(this)
+                    .setTitle("Crash: " + t.getClass().getSimpleName())
+                    .setView(scroller)
+                    .setPositiveButton("Close", null)
+                    .show();
+            Log.e("TextEditor", "launch crash", t);
+        }
+    }
+
+    protected void onCreateReal(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         store = new SettingsStore(this);
         themes = new ThemeManager(this, store);
