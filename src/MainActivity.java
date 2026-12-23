@@ -2510,6 +2510,7 @@ public class MainActivity extends Activity {
                 editor.getText().toString()));
         toast("Copied");
     }
+    }
 
     private void clearDoc() {
         if (!guardEdit()) return;
