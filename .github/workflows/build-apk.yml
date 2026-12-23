@@ -55,13 +55,3 @@ jobs:
         with:
           name: TextEditor-${{ env.VERSION_NAME }}
           path: build/TextEditor-${{ env.VERSION_NAME }}.apk
-          
-      - name: Generate keystore and print base64
-        run: |
-          keytool -genkeypair -keystore release.jks -storepass android \
-          -keypass android -alias mykey -keyalg RSA -keysize 2048 \
-          -validity 10000 -dname "CN=Me"
-          echo "=== BASE64 START ==="
-          base64 -w0 release.jks
-          echo ""
-          echo "=== BASE64 END ==="
