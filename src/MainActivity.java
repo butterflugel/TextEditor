@@ -32,15 +32,17 @@ public class MainActivity extends Activity {
     private static final int REQ_FOLDER = 3;
     private static final int REQ_FILE_CHOOSER = 4;
     private static final int MAX_FILE = 5 * 1024 * 1024;
+    private static final int HL_WINDOW = 40000;
     private static final String[] LANGS = {"txt", "html", "css", "js", "json", "md", "xml", "yaml", "php", "py",
             "java", "kt", "c", "cpp", "cs", "sh", "sql", "go", "rust", "ruby", "swift", "dart", "lua", "perl",
             "r", "scala", "groovy", "powershell", "bat", "ini", "make", "docker", "diff", "graphql", "proto",
             "elixir", "haskell", "clojure", "fsharp", "asm", "hcl"};
     private int cBg, cSurface, cSurface2, cBorder, cText, cMuted, cAccent, cAccentInk, cAmber, cRed;
     private int cKw, cStr, cCom, cNum, cTag;
-    private boolean dark, previewOpen, findOpen, loading;
+    private boolean dark, previewOpen, findOpen, loading, previewOnline;
     private boolean wrap = true, showLines = true, highlight = true, currentLine = true, codeKeys = false, caseSensitive = false;
     private int themeMode, fontSize = 14, nextId = 1, matchIndex = -1;
+    private int hlFrom, hlTo;
     private FrameLayout root;
     private LinearLayout mainCol, tabStrip, topBar, findBar, statusBar, drawer, rightPane;
     private LinearLayout previewBox, previewBar, previewNotice, codeStrip;
@@ -50,7 +52,7 @@ public class MainActivity extends Activity {
     private TextView posText, statsText, findCount, previewTitle, previewNoticeText;
     private EditorView editor;
     private EditText findInput, replaceInput;
-    private Button caseBtn;
+    private Button caseBtn, onlineBtn;
     private WebView preview;
     private IconView previewBtn, searchBtn, reloadBtn, closePreviewBtn, openTopBtn, saveTopBtn;
     private ValueCallback<Uri[]> fileCallback;
@@ -263,9 +265,6 @@ public class MainActivity extends Activity {
         super.onPause();
         syncActive();
         saveSession();
-        try {
-            io.submit(() -> {}).get(5, TimeUnit.SECONDS);
-        } catch (Exception ignored) {}
     }
 
     protected void onDestroy() {
@@ -484,7 +483,10 @@ public class MainActivity extends Activity {
         vScroll.setVerticalScrollBarEnabled(false);
         vScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         vScroll.addView(hScroll, new ScrollView.LayoutParams(-1, -2));
-        vScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> editor.invalidate());
+        vScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            editor.invalidate();
+            if (highlight && editor.length() > HL_WINDOW) scheduleHighlight();
+        });
         mainCol.addView(vScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         codeScroll = new HorizontalScrollView(this);
         codeScroll.setHorizontalScrollBarEnabled(false);
@@ -530,6 +532,9 @@ public class MainActivity extends Activity {
         previewTitle.setTypeface(null, Typeface.BOLD);
         previewTitle.setSingleLine(true);
         previewTitle.setEllipsize(TextUtils.TruncateAt.END);
+        onlineBtn = smallBtn("Offline", false);
+        onlineBtn.setTextSize(13);
+        onlineBtn.setContentDescription("Toggle external network access in preview");
         reloadBtn = new IconView("reload");
         reloadBtn.iconDp = 18;
         reloadBtn.setContentDescription("Reload preview");
@@ -537,6 +542,9 @@ public class MainActivity extends Activity {
         closePreviewBtn.iconDp = 18;
         closePreviewBtn.setContentDescription("Close preview");
         previewBar.addView(previewTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams obp = new LinearLayout.LayoutParams(dp(76), dp(40));
+        obp.setMargins(dp(8), 0, 0, 0);
+        previewBar.addView(onlineBtn, obp);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(40), dp(40));
         cp.setMargins(dp(8), 0, 0, 0);
         previewBar.addView(reloadBtn, cp);
@@ -573,6 +581,7 @@ public class MainActivity extends Activity {
                 String scheme = url.getScheme();
                 if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return null;
                 if (!"texteditor.local".equals(url.getHost())) {
+                    if (previewOnline) return null;
                     return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
                 }
                 String path = Uri.decode(url.getPath() == null ? "" : url.getPath());
@@ -632,6 +641,11 @@ public class MainActivity extends Activity {
         closeF.setOnClickListener(v -> closeFind());
         repBtn.setOnClickListener(v -> replaceOne());
         repAllBtn.setOnClickListener(v -> replaceAll());
+        onlineBtn.setOnClickListener(v -> {
+            previewOnline = !previewOnline;
+            updateOnlineBtn();
+            loadPreview(true);
+        });
         reloadBtn.setOnClickListener(v -> loadPreview(true));
         closePreviewBtn.setOnClickListener(v -> closePreview());
         chooseFolderBtn.setOnClickListener(v ->
@@ -665,6 +679,7 @@ public class MainActivity extends Activity {
                     loading = true;
                     s.insert(at + 1, indent);
                     loading = false;
+                    linesDirty = true;
                     editor.setSelection(at + 1 + indent.length());
                 }
             }
@@ -749,6 +764,13 @@ public class MainActivity extends Activity {
         caseBtn.setTextColor(caseSensitive ? cAccentInk : cText);
     }
 
+    private void updateOnlineBtn() {
+        if (onlineBtn == null) return;
+        onlineBtn.setText(previewOnline ? "Online" : "Offline");
+        onlineBtn.setBackground(btnBg(previewOnline ? cAccent : cSurface2, previewOnline ? cAccent : cBorder));
+        onlineBtn.setTextColor(previewOnline ? cAccentInk : cMuted);
+    }
+
     private void updateTopBarState() {
         if (saveTopBtn != null) {
             saveTopBtn.color = active != null && active.dirty ? cText : cMuted;
@@ -831,9 +853,10 @@ public class MainActivity extends Activity {
     private void loadActive() {
         loading = true;
         editor.setText(active.content);
+        loading = false;
+        linesDirty = true;
         int len = active.content.length();
         editor.setSelection(Math.min(active.selStart, len), Math.min(active.selEnd, len));
-        loading = false;
         updateEditorWidth();
         vScroll.post(() -> vScroll.scrollTo(0, active.scrollY));
         renderTabs();
@@ -1084,13 +1107,44 @@ public class MainActivity extends Activity {
         handler.postDelayed(highlightTask, 250);
     }
 
+    private void computeHighlightWindow(String t) {
+        int len = t.length();
+        if (len <= HL_WINDOW) {
+            hlFrom = 0;
+            hlTo = len;
+            return;
+        }
+        int center = Math.max(0, Math.min(editor.getSelectionStart(), len));
+        Layout layout = editor.getLayout();
+        if (layout != null && vScroll != null && vScroll.getHeight() > 0) {
+            int y = vScroll.getScrollY() + vScroll.getHeight() / 2 - editor.getTotalPaddingTop();
+            int line = layout.getLineForVertical(Math.max(0, y));
+            int visible = layout.getLineStart(line);
+            if (Math.abs(visible - center) > HL_WINDOW / 2) center = visible;
+        }
+        int from = Math.max(0, center - HL_WINDOW / 2);
+        int to = Math.min(len, from + HL_WINDOW);
+        from = Math.max(0, to - HL_WINDOW);
+        if (from > 0) {
+            int nl = t.lastIndexOf('\n', from);
+            from = nl >= 0 ? nl + 1 : from;
+        }
+        if (to < len) {
+            int nl = t.indexOf('\n', to);
+            to = nl >= 0 ? nl : to;
+        }
+        hlFrom = from;
+        hlTo = to;
+    }
+
     private void applyHighlight() {
         if (active == null) return;
         Editable e = editor.getText();
         ForegroundColorSpan[] old = e.getSpans(0, e.length(), ForegroundColorSpan.class);
         for (ForegroundColorSpan s : old) e.removeSpan(s);
-        if (!highlight || active.type.equals("txt") || e.length() > 80000) return;
+        if (!highlight || active.type.equals("txt")) return;
         String t = e.toString();
+        computeHighlightWindow(t);
         String type = active.type;
         if (type.equals("html")) {
             highlightHtml(e, t);
@@ -1194,14 +1248,21 @@ public class MainActivity extends Activity {
         ms = Pattern.compile("(?s)<\\?php(.*?)(?:\\?>|$)").matcher(t);
         while (ms.find()) regions.add(new Region(ms.start(1), ms.end(1), "php"));
         Collections.sort(regions, (a, b) -> Integer.compare(a.start, b.start));
-        int pos = 0;
+        int pos = hlFrom;
         for (Region r : regions) {
-            if (r.start < pos) continue;
-            highlightHtmlSegment(e, t, pos, r.start);
-            highlightCodeRegion(e, t, r.start, r.end, r.type);
-            pos = r.end;
+            if (r.end <= hlFrom || r.start >= hlTo) continue;
+            int rs = Math.max(r.start, hlFrom);
+            int re = Math.min(r.end, hlTo);
+            if (rs < pos) {
+                highlightCodeRegion(e, t, pos, re, r.type);
+                pos = re;
+                continue;
+            }
+            highlightHtmlSegment(e, t, pos, rs);
+            highlightCodeRegion(e, t, rs, re, r.type);
+            pos = re;
         }
-        highlightHtmlSegment(e, t, pos, t.length());
+        highlightHtmlSegment(e, t, pos, hlTo);
     }
 
     private void highlightHtmlSegment(Editable e, String t, int from, int to) {
@@ -1337,10 +1398,7 @@ public class MainActivity extends Activity {
     }
 
     private void span(Editable e, String t, String regex, int color) {
-        Matcher m = Pattern.compile(regex).matcher(t);
-        while (m.find()) {
-            e.setSpan(new ForegroundColorSpan(color), m.start(), m.end(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
+        spanSub(e, t, hlFrom, hlTo, regex, color);
     }
 
     private void spanSub(Editable e, String t, int from, int to, String regex, int color) {
@@ -1452,6 +1510,7 @@ public class MainActivity extends Activity {
             b.setBackground(btnBg(cAccent, cAccent));
         }
         updateCaseBtn();
+        updateOnlineBtn();
         updateTopBarState();
         getWindow().setStatusBarColor(0xFF000000);
         getWindow().setNavigationBarColor(cSurface);
@@ -2202,6 +2261,7 @@ public class MainActivity extends Activity {
         hideKeyboardAndHandle();
         syncActive();
         previewTitle.setText(active.name);
+        updateOnlineBtn();
         previewBox.setVisibility(View.VISIBLE);
         previewOpen = true;
         updateCodeKeys();
@@ -2363,6 +2423,7 @@ public class MainActivity extends Activity {
         loading = true;
         editor.getText().replace(0, editor.length(), sb.toString());
         loading = false;
+        linesDirty = true;
         onEditorChanged();
         computeMatches(false);
         toast("Replaced " + count + (count == 1 ? " match" : " matches"));
@@ -2469,88 +2530,114 @@ public class MainActivity extends Activity {
             rootObj.put("docs", arr);
             File dir = getFilesDir();
             File tmp = new File(dir, "session.json.tmp");
-            FileOutputStream fos = new FileOutputStream(tmp);
-            fos.write(rootObj.toString().getBytes(StandardCharsets.UTF_8));
-            fos.flush();
-            fos.getFD().sync();
-            fos.close();
-            File target = new File(dir, "session.json");
             File bak = new File(dir, "session.json.bak");
-            if (target.exists()) {
-                bak.delete();
-                target.renameTo(bak);
+            File main = new File(dir, "session.json");
+            FileOutputStream out = new FileOutputStream(tmp);
+            out.write(rootObj.toString().getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            out.getFD().sync();
+            out.close();
+            if (main.exists()) {
+                if (bak.exists()) bak.delete();
+                main.renameTo(bak);
             }
-            tmp.renameTo(target);
+            if (!tmp.renameTo(main)) {
+                tmp.delete();
+                if (!main.exists() && bak.exists()) bak.renameTo(main);
+            }
         } catch (Exception ignored) {}
     }
 
     private boolean restoreSession() {
-        return restoreSessionFile("session.json") || restoreSessionFile("session.json.bak");
-    }
-
-    private boolean restoreSessionFile(String name) {
+        String text = readSessionFile(new File(getFilesDir(), "session.json"));
+        if (text == null) text = readSessionFile(new File(getFilesDir(), "session.json.bak"));
+        if (text == null) return false;
         try {
-            File f = new File(getFilesDir(), name);
-            if (!f.exists()) return false;
-            FileInputStream fis = new FileInputStream(f);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
-            fis.close();
-            JSONObject rootObj = new JSONObject(new String(bos.toByteArray(), StandardCharsets.UTF_8));
-            JSONArray arr = rootObj.getJSONArray("docs");
-            if (arr.length() == 0) return false;
-            List<Doc> loaded = new ArrayList<Doc>();
+            JSONObject rootObj = new JSONObject(text);
+            JSONArray arr = rootObj.optJSONArray("docs");
+            if (arr == null || arr.length() == 0) return false;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                Doc d = newDoc(o.optString("name", "untitled.txt"), o.optString("content", ""), o.optBoolean("dirty", false));
+                String name = o.optString("name", "untitled.txt");
+                String content = o.optString("content", "");
+                String type = o.optString("type", "");
+                if (type.isEmpty()) type = detectType(name, content);
+                Doc d = new Doc(nextId++, name, content, o.optBoolean("dirty", false), type);
                 d.selStart = o.optInt("sel", 0);
                 d.selEnd = d.selStart;
                 d.scrollY = o.optInt("scroll", 0);
+                String uri = o.optString("uri", "");
+                if (!uri.isEmpty()) d.uri = Uri.parse(uri);
                 d.charset = o.optString("charset", "UTF-8");
-                d.type = o.optString("type", d.type);
                 d.typeLocked = o.optBoolean("typeLocked", false);
                 d.readOnly = o.optBoolean("readOnly", false);
                 d.mtime = o.optLong("mtime", 0);
                 d.size = o.optLong("size", 0);
-                String u = o.optString("uri", "");
-                if (!u.isEmpty()) d.uri = Uri.parse(u);
-                loaded.add(d);
+                docs.add(d);
             }
-            docs.addAll(loaded);
-            active = docs.get(Math.min(Math.max(rootObj.optInt("active", 0), 0), docs.size() - 1));
+            int idx = rootObj.optInt("active", 0);
+            active = docs.get(Math.max(0, Math.min(idx, docs.size() - 1)));
             loadActive();
             return true;
-        } catch (Exception e) { return false; }
+        } catch (Exception e) {
+            docs.clear();
+            active = null;
+            return false;
+        }
+    }
+
+    private String readSessionFile(File f) {
+        try {
+            if (!f.exists() || f.length() == 0) return null;
+            FileInputStream in = new FileInputStream(f);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            in.close();
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private String extOf(String name) {
-        int at = name.lastIndexOf('.');
-        return at > 0 ? name.substring(at + 1).toLowerCase() : "";
+        if (name == null) return "";
+        String n = name.toLowerCase();
+        int dot = n.lastIndexOf('.');
+        if (dot < 0 || dot == n.length() - 1) return "";
+        return n.substring(dot + 1);
     }
 
-    private String typeFromExt(String ext) {
+    private String detectType(String name, String content) {
+        String lower = name == null ? "" : name.toLowerCase();
+        String base = lower.contains("/") ? lower.substring(lower.lastIndexOf('/') + 1) : lower;
+        if (base.equals("makefile") || base.equals("gnumakefile")) return "make";
+        if (base.equals("dockerfile") || base.startsWith("dockerfile.")) return "docker";
+        if (base.equals("gemfile") || base.equals("rakefile") || base.equals("podfile")) return "ruby";
+        if (base.equals("cmakelists.txt")) return "make";
+        if (base.equals(".gitignore") || base.equals(".dockerignore") || base.equals(".env")) return "ini";
+        String ext = extOf(base);
         switch (ext) {
-            case "html": case "htm": case "vue": case "svelte": return "html";
-            case "php": return "php";
-            case "css": case "scss": case "less": case "sass": return "css";
-            case "js": case "mjs": case "cjs": case "ts": case "tsx": case "jsx": return "js";
-            case "json": case "ipynb": return "json";
+            case "htm": case "xhtml": return "html";
+            case "css": case "scss": case "sass": case "less": return "css";
+            case "js": case "mjs": case "cjs": case "jsx": case "ts": case "tsx": return "js";
+            case "json": case "jsonc": case "json5": return "json";
             case "md": case "markdown": return "md";
+            case "xml": case "svg": case "plist": return "xml";
+            case "yml": case "yaml": return "yaml";
+            case "php": return "php";
             case "py": case "pyw": return "py";
             case "java": return "java";
             case "kt": case "kts": return "kt";
             case "c": case "h": return "c";
-            case "cpp": case "cc": case "cxx": case "hpp": return "cpp";
+            case "cpp": case "cc": case "cxx": case "hpp": case "hh": return "cpp";
             case "cs": return "cs";
-            case "xml": case "svg": return "xml";
-            case "yml": case "yaml": return "yaml";
             case "sh": case "bash": case "zsh": return "sh";
             case "sql": return "sql";
             case "go": return "go";
             case "rs": return "rust";
-            case "rb": case "rake": case "gemspec": case "podspec": return "ruby";
+            case "rb": return "ruby";
             case "swift": return "swift";
             case "dart": return "dart";
             case "lua": return "lua";
@@ -2558,23 +2645,69 @@ public class MainActivity extends Activity {
             case "r": return "r";
             case "scala": case "sc": return "scala";
             case "groovy": case "gradle": return "groovy";
-            case "ps1": case "psm1": case "psd1": return "powershell";
+            case "ps1": case "psm1": return "powershell";
             case "bat": case "cmd": return "bat";
-            case "ini": case "toml": case "properties": case "conf": case "cfg": case "env": return "ini";
-            case "mak": case "mk": return "make";
-            case "dockerfile": return "docker";
+            case "ini": case "cfg": case "conf": case "toml": case "properties": return "ini";
+            case "mk": return "make";
             case "diff": case "patch": return "diff";
             case "graphql": case "gql": return "graphql";
             case "proto": return "proto";
             case "ex": case "exs": return "elixir";
             case "hs": return "haskell";
-            case "clj": case "cljs": case "cljc": case "edn": return "clojure";
-            case "fs": case "fsi": case "fsx": return "fsharp";
+            case "clj": case "cljs": case "cljc": return "clojure";
+            case "fs": case "fsx": return "fsharp";
             case "asm": case "s": return "asm";
-            case "tf": case "tfvars": return "hcl";
-            case "txt": return "txt";
+            case "tf": case "tfvars": case "hcl": return "hcl";
         }
-        return null;
+        for (String lang : LANGS) if (ext.equals(lang)) return lang;
+        if (content == null) return "txt";
+        String t = content.trim();
+        if (t.isEmpty()) return "txt";
+        String head = t.length() > 2000 ? t.substring(0, 2000) : t;
+        String low = head.toLowerCase();
+        if (head.startsWith("#!")) {
+            if (low.contains("python")) return "py";
+            if (low.contains("node")) return "js";
+            if (low.contains("ruby")) return "ruby";
+            if (low.contains("perl")) return "perl";
+            if (low.contains("php")) return "php";
+            if (low.contains("bash") || low.contains("/sh") || low.contains("zsh")) return "sh";
+            if (low.contains("lua")) return "lua";
+            if (low.contains("rscript")) return "r";
+            if (low.contains("powershell") || low.contains("pwsh")) return "powershell";
+        }
+        if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
+        if (low.startsWith("<?php")) return "php";
+        if (low.startsWith("<?xml")) return "xml";
+        if (t.startsWith("{") || t.startsWith("[")) {
+            try {
+                if (t.startsWith("{")) new JSONObject(t);
+                else new JSONArray(t);
+                return "json";
+            } catch (Exception ignored) {}
+        }
+        if (head.contains("package main") && head.contains("func ")) return "go";
+        if (Pattern.compile("(?m)^\\s*(FROM|RUN|CMD|COPY|ADD|ENTRYPOINT|WORKDIR)\\s+\\S+").matcher(head).find()
+                && low.contains("from ")) return "docker";
+        if (Pattern.compile("(?m)^[A-Za-z0-9_./%+-]+\\s*:(?!=)").matcher(head).find()
+                && head.contains("\n\t")) return "make";
+        if (Pattern.compile("(?m)^\\s*def\\s+\\w+\\s*\\(.*\\)\\s*:").matcher(head).find()
+                || Pattern.compile("(?m)^\\s*(import|from)\\s+[\\w.]+\\s*$").matcher(head).find()) return "py";
+        if (Pattern.compile("\\b(fn|let\\s+mut|impl|pub\\s+fn)\\b").matcher(head).find()
+                && head.contains("{")) return "rust";
+        if (Pattern.compile("(?m)^\\s*(public|private)\\s+(static\\s+)?(class|void|int)\\b").matcher(head).find()) return "java";
+        if (Pattern.compile("(?m)^\\s*fun\\s+\\w+\\s*\\(").matcher(head).find()) return "kt";
+        if (Pattern.compile("(?i)\\b(select|insert\\s+into|create\\s+table)\\b").matcher(head).find()
+                && Pattern.compile("(?i)\\b(from|values|where)\\b").matcher(head).find()) return "sql";
+        if (Pattern.compile("(?m)^#{1,6}\\s+\\S+").matcher(head).find()
+                && (head.contains("\n\n") || head.contains("]("))) return "md";
+        if (Pattern.compile("(?m)^[A-Za-z_][\\w-]*:\\s+\\S+").matcher(head).find()
+                && !head.contains("{") && !head.contains(";")) return "yaml";
+        if (Pattern.compile("\\b(const|let|var|function)\\s+\\w+").matcher(head).find()
+                || head.contains("=>") || head.contains("console.log")) return "js";
+        if (Pattern.compile("[.#]?[a-zA-Z][\\w-]*\\s*\\{[^}]*[a-z-]+\\s*:").matcher(head).find()) return "css";
+        if (low.contains("<div") || low.contains("<body") || low.contains("<head")) return "html";
+        return "txt";
     }
 
     private String mimeFor(String type) {
@@ -2585,92 +2718,44 @@ public class MainActivity extends Activity {
             case "json": return "application/json";
             case "md": return "text/markdown";
             case "xml": return "text/xml";
+            case "csv": return "text/csv";
             default: return "text/plain";
         }
     }
 
-    private String detectType(String name, String content) {
-        String ln = name == null ? "" : name.toLowerCase();
-        if (ln.equals("makefile") || ln.equals("gnumakefile")) return "make";
-        if (ln.equals("dockerfile") || ln.startsWith("dockerfile.") || ln.endsWith(".dockerfile")) return "docker";
-        if (ln.equals("gemfile") || ln.equals("rakefile") || ln.equals("podfile") || ln.equals("guardfile")
-                || ln.equals("vagrantfile") || ln.equals("brewfile") || ln.equals("fastfile") || ln.equals("appfile")) return "ruby";
-        if (ln.equals("jenkinsfile")) return "groovy";
-        if (ln.equals(".env") || ln.startsWith(".env.") || ln.endsWith(".env") || ln.equals(".editorconfig")) return "ini";
-        String fromExt = typeFromExt(extOf(name));
-        if (fromExt != null && !fromExt.equals("txt")) return fromExt;
-        String head = content == null ? "" : content;
-        if (head.length() > 2048) head = head.substring(0, 2048);
-        head = head.trim();
-        String low = head.toLowerCase();
-        if (low.startsWith("<?php")) return "php";
-        if (low.startsWith("<?xml")) return "xml";
-        if (low.startsWith("<!doctype html") || low.startsWith("<html")) return "html";
-        if (low.startsWith("#!/")) {
-            if (low.contains("python")) return "py";
-            if (low.contains("ruby")) return "ruby";
-            if (low.contains("perl")) return "perl";
-            if (low.contains("lua")) return "lua";
-            if (low.contains("node")) return "js";
-            if (low.contains("pwsh") || low.contains("powershell")) return "powershell";
-            if (low.contains("bash") || low.contains("/sh") || low.contains("zsh")) return "sh";
-        }
-        if (head.startsWith("{") || head.startsWith("[")) {
-            try { new JSONObject(content); return "json"; } catch (Exception e) {}
-            try { new JSONArray(content); return "json"; } catch (Exception e) {}
-        }
-        if (low.startsWith("diff --git") || low.startsWith("@@ ")) return "diff";
-        if (low.startsWith("syntax") && low.contains("proto")) return "proto";
-        if (low.startsWith("package main")) return "go";
-        if (low.startsWith("fn main")) return "rust";
-        if (low.startsWith("defmodule ")) return "elixir";
-        if (low.startsWith("#include")) return "c";
-        if (low.startsWith("using system")) return "cs";
-        if (low.startsWith("select ") || low.startsWith("insert into") || low.startsWith("create table")
-                || low.startsWith("update ") || low.startsWith("delete from")) return "sql";
-        if (head.startsWith("def ") || head.startsWith("print(") || head.startsWith("import os")
-                || head.startsWith("import sys")) return "py";
-        if (head.startsWith("#") || head.startsWith("```")) return "md";
-        if (head.contains("public class ")) return "java";
-        if (head.startsWith("import ") || head.startsWith("function ") || head.startsWith("const ")
-                || head.startsWith("let ") || head.startsWith("var ") || head.startsWith("class ")) return "js";
-        return "txt";
+    private EditText makeInput(String hint) {
+        EditText in = new EditText(this);
+        in.setHint(hint);
+        in.setTextSize(14);
+        in.setSingleLine(true);
+        in.setPadding(dp(12), 0, dp(12), 0);
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        return in;
     }
 
-    private Button smallBtn(String text, boolean accent) {
+    private Button smallBtn(String label, boolean accent) {
         Button b = new Button(this);
-        b.setText(text);
+        b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(14);
-        b.setPadding(dp(4), 0, dp(4), 0);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setMinHeight(dp(40));
         b.setMinimumHeight(dp(40));
+        b.setPadding(dp(12), 0, dp(12), 0);
         b.setElevation(0);
         b.setStateListAnimator(null);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(40));
-        p.setMargins(dp(2), 0, dp(2), 0);
-        b.setLayoutParams(p);
-        if (accent) accentBtns.add(b); else normalBtns.add(b);
+        if (accent) accentBtns.add(b);
+        else normalBtns.add(b);
         return b;
-    }
-
-    private EditText makeInput(String hint) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
-        e.setSingleLine(true);
-        e.setTextSize(14);
-        e.setPadding(dp(12), 0, dp(12), 0);
-        return e;
     }
 
     private LinearLayout.LayoutParams lp(int w, int h) {
         return new LinearLayout.LayoutParams(w, h);
     }
 
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    private int dp(float v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
     private void toast(String msg) {
