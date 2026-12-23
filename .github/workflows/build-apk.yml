@@ -45,23 +45,13 @@ jobs:
           fi
 
       - name: Build APK
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
-            echo "::error::Missing signing secrets"
-            exit 1
-          fi
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           BT="$SDK/build-tools/$BUILD_TOOLS"
           AJ="$SDK/platforms/android-$ANDROID_API/android.jar"
           mkdir -p build/gen build/classes build/dex
-          trap 'rm -f build/texteditor.keystore' EXIT
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > build/texteditor.keystore
+          trap 'rm -f build/debug.p12' EXIT
           "$BT/aapt2" compile --dir res -o build/res.zip
           "$BT/aapt2" link -o build/unsigned.apk -I "$AJ" \
             --manifest AndroidManifest.xml \
@@ -76,10 +66,18 @@ jobs:
           "$BT/d8" --lib "$AJ" --min-api 26 --output build/dex "${classes[@]}"
           (cd build/dex && zip -q ../unsigned.apk classes.dex)
           "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-          "$BT/apksigner" sign --ks build/texteditor.keystore \
-            --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEY_PASSWORD \
+          keytool -genkeypair -storetype PKCS12 \
+            -keystore build/debug.p12 \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          "$BT/apksigner" sign --ks build/debug.p12 \
+            --ks-type PKCS12 \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
             --out "build/TextEditor-$VERSION_NAME.apk" build/aligned.apk
           "$BT/apksigner" verify --verbose --print-certs "build/TextEditor-$VERSION_NAME.apk"
 
