@@ -60,7 +60,8 @@ jobs:
             --java build/gen build/res.zip
           mapfile -d '' sources < <(find src build/gen -name '*.java' -print0 | sort -z)
           javac -encoding UTF-8 -source 8 -target 8 \
-            -classpath "$AJ" \
+            -bootclasspath "$AJ" \
+            -XDstringConcat=inline \
             -Xlint:all -d build/classes "${sources[@]}"
           mapfile -d '' classes < <(find build/classes -name '*.class' -print0 | sort -z)
           "$BT/d8" --lib "$AJ" --min-api 26 --output build/dex "${classes[@]}"
@@ -80,6 +81,27 @@ jobs:
             --key-pass pass:android \
             --out "build/TextEditor-$VERSION_NAME.apk" build/aligned.apk
           "$BT/apksigner" verify --verbose --print-certs "build/TextEditor-$VERSION_NAME.apk"
+
+      - name: Verify APK contents
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          BT="$SDK/build-tools/$BUILD_TOOLS"
+          unzip -l "build/TextEditor-$VERSION_NAME.apk"
+          "$BT/aapt2" dump xmltree "build/TextEditor-$VERSION_NAME.apk" --file AndroidManifest.xml
+          "$BT/dexdump" build/dex/classes.dex | grep -E "Class descriptor" | head -50
+          if "$BT/dexdump" build/dex/classes.dex | grep -q "LMainActivity;"; then
+            echo "MainActivity found in dex"
+          else
+            echo "::error::MainActivity NOT in dex"
+            exit 1
+          fi
+          if "$BT/dexdump" build/dex/classes.dex | grep -q "makeConcatWithConstants"; then
+            echo "::error::invokedynamic string concat still present"
+            exit 1
+          else
+            echo "No invokedynamic string concat"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
