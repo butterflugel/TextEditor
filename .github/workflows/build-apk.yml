@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 env:
-  VERSION_NAME: "1.25"
-  VERSION_CODE: "125"
+  VERSION_NAME: "1.26"
+  VERSION_CODE: "126"
 
 permissions:
   contents: write
@@ -69,7 +69,17 @@ jobs:
           name: TextEditor-${{ env.VERSION_NAME }}
           path: build/TextEditor-${{ env.VERSION_NAME }}.apk
 
+      - name: Check if version tag exists
+        id: ver
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION_NAME" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create Release
+        if: steps.ver.outputs.skip == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION_NAME }}
