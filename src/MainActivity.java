@@ -69,7 +69,8 @@ public class MainActivity extends Activity {
     private int previewRestoreX = -1, previewRestoreY = -1;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private Runnable highlightTask, saveTask, widthTask, typeTask, deferredTask, statsTask, selTask, findTask;
+    private Runnable highlightTask, saveTask, typeTask, deferredTask, statsTask, findTask;
+    private boolean selPending;
     private int[] newlines = new int[64];
     private int newlineCount;
     private boolean linesDirty = true;
@@ -223,13 +224,18 @@ public class MainActivity extends Activity {
         }
         protected void onSelectionChanged(int a, int b) {
             super.onSelectionChanged(a, b);
-            if (selTask != null) handler.removeCallbacks(selTask);
-            selTask = () -> { if (active != null && posText != null) updatePos(); invalidate(); };
-            handler.post(selTask);
+            if (!selPending) {
+                selPending = true;
+                post(() -> {
+                    selPending = false;
+                    if (active != null && posText != null) updatePos();
+                    invalidate();
+                });
+            }
             if (hasFocus() && a == b) post(() -> ensureCursorVisible());
         }
         public boolean onTouchEvent(MotionEvent e) {
-            if (showLines && vScroll != null && e.getX() < dp(46)) {
+            if (showLines && vScroll != null && getSelectionStart() == getSelectionEnd() && e.getX() < dp(46)) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                     int[] loc = new int[2];
@@ -549,10 +555,6 @@ public class MainActivity extends Activity {
         }});
         editor.setOnFocusChangeListener((v, hasFocus) -> {
             updateCodeKeys();
-            if (hasFocus) {
-                handler.postDelayed(() -> ensureCursorVisible(), 300);
-                handler.postDelayed(() -> ensureCursorVisible(), 600);
-            }
         });
         applyEditorPadding();
         hScroll = new EditorHScrollView(this);
@@ -1100,7 +1102,6 @@ public class MainActivity extends Activity {
             updatePos();
             updateStats();
             if (findOpen) scheduleDeferred();
-            scheduleWidth();
             editor.post(() -> ensureCursorVisible());
         }
         scheduleHighlight();
@@ -1229,13 +1230,6 @@ public class MainActivity extends Activity {
         String changed = shift ? block.replaceAll("(?m)^ {1,2}", "") : block.replaceAll("(?m)^", "  ");
         text.replace(ls, end, changed);
         editor.setSelection(ls, ls + changed.length());
-    }
-
-    private void scheduleWidth() {
-        if (wrap) return;
-        if (widthTask != null) handler.removeCallbacks(widthTask);
-        widthTask = () -> updateEditorWidth();
-        handler.postDelayed(widthTask, 300);
     }
 
     private void updateEditorWidth() {
