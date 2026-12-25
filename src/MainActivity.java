@@ -221,7 +221,8 @@ public class MainActivity extends Activity {
             if (active != null && posText != null) updatePos();
             invalidate();
         }
-        private boolean dragging;
+        private boolean dragging, panning;
+        private float downX, downY, lastX, lastY;
         public boolean onTouchEvent(MotionEvent e) {
             int action = e.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
@@ -235,6 +236,33 @@ public class MainActivity extends Activity {
                 return true;
             }
             flinger.onTouchEvent(e);
+            float x = e.getX(), y = e.getY();
+            if (action == MotionEvent.ACTION_DOWN) {
+                panning = false;
+                downX = lastX = x;
+                downY = lastY = y;
+            } else if (action == MotionEvent.ACTION_MOVE && !wrap && !panning && e.getPointerCount() == 1
+                    && e.getEventTime() - e.getDownTime() < ViewConfiguration.getLongPressTimeout()
+                    && Math.abs(x - downX) > ViewConfiguration.get(getContext()).getScaledTouchSlop()
+                    && Math.abs(x - downX) > Math.abs(y - downY)) {
+                panning = true;
+                MotionEvent cancel = MotionEvent.obtain(e);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.onTouchEvent(cancel);
+                cancel.recycle();
+            }
+            if (panning) {
+                if (action == MotionEvent.ACTION_MOVE) {
+                    int nx = getScrollX() + Math.round(lastX - x);
+                    int ny = getScrollY() + Math.round(lastY - y);
+                    scrollTo(Math.max(0, Math.min(nx, maxScrollX())), Math.max(0, Math.min(ny, maxScrollY())));
+                    lastX = x;
+                    lastY = y;
+                }
+                return true;
+            }
+            lastX = x;
+            lastY = y;
             return super.onTouchEvent(e);
         }
         protected void onDraw(Canvas canvas) {
@@ -742,8 +770,8 @@ public class MainActivity extends Activity {
 
     private void buildCodeKeys() {
         codeStrip.removeAllViews();
-        codeStrip.addView(codeKey("Tab", () -> { if (guardEdit()) handleTab(false); }));
-        codeStrip.addView(codeKey("⇧Tab", () -> { if (guardEdit()) handleTab(true); }));
+        codeStrip.addView(codeKey("Indent", () -> { if (guardEdit()) handleTab(false); }));
+        codeStrip.addView(codeKey("Outdent", () -> { if (guardEdit()) handleTab(true); }));
         codeStrip.addView(codeKey("Undo", () -> { if (guardEdit()) editor.onTextContextMenuItem(android.R.id.undo); }));
         codeStrip.addView(codeKey("Redo", () -> { if (guardEdit()) editor.onTextContextMenuItem(android.R.id.redo); }));
         String[] keys = {"(", ")", "{", "}", "[", "]", "<", ">", ";", ":", "=", "\"", "'", "/", "\\", "|",
@@ -1039,7 +1067,7 @@ public class MainActivity extends Activity {
         if (active == null || active.readOnly) return;
         boolean changed = false;
         if (!active.dirty) { active.dirty = true; changed = true; }
-        if (active.uri == null && !active.typeLocked && extOf(active.name).equals("txt")) scheduleType();
+        if (autoTyped(active)) scheduleType();
         if (changed) renderTabs();
         if (bulk) {
             clearHighlightSpans();
@@ -1082,13 +1110,18 @@ public class MainActivity extends Activity {
         handler.postDelayed(typeTask, 400);
     }
 
+    private boolean autoTyped(Doc d) {
+        return d.uri == null && !d.typeLocked
+                && (extOf(d.name).equals("txt") || d.name.matches("untitled(-\\d+)?\\.\\w+"));
+    }
+
     private void detectActiveType() {
-        if (active == null || active.uri != null || active.typeLocked || !extOf(active.name).equals("txt")) return;
+        if (active == null || !autoTyped(active)) return;
         int n = Math.min(editor.length(), 8000);
         String t = sniffType(editor.getText().subSequence(0, n).toString());
         if (t.equals(active.type)) return;
         active.type = t;
-        if (active.name.matches("untitled(-\\d+)\\.txt")) {
+        if (active.name.matches("untitled(-\\d+)?\\.\\w+")) {
             String renamed = uniqueName("untitled", t);
             if (!renamed.equals(active.name)) active.name = renamed;
         }
@@ -2033,6 +2066,10 @@ public class MainActivity extends Activity {
     private void saveDoc(boolean saveAs) {
         if (active == null) return;
         syncActive();
+        if (!saveAs && !active.dirty) {
+            toast("No changes to save");
+            return;
+        }
         if (!saveAs && active.uri != null) {
             if (externalChanged(active)) {
                 new AlertDialog.Builder(this)
@@ -2650,8 +2687,7 @@ public class MainActivity extends Activity {
     private String sniffType(String t) {
         String s = t.trim().toLowerCase(Locale.US);
         if (s.isEmpty()) return "txt";
-        if (s.startsWith("<!doctype html") || s.startsWith("<html") || s.contains("<body")
-                || s.contains("<div") || s.contains("<script")) return "html";
+        if (!s.startsWith("<?xml") && s.matches("(?s).*<(!doctype html|html|head|body|div|span|table|thead|tbody|tr|td|th|p|ul|ol|li|a|h[1-6]|img|form|input|button|label|select|script|style|br|hr|meta|nav|section|header|footer|main|canvas|b|i|em|strong)[\\s/>].*")) return "html";
         if (s.startsWith("<?xml") || (s.startsWith("<") && s.contains("</"))) return "xml";
         if (s.startsWith("{") || s.startsWith("[")) {
             try { new JSONObject(t); return "json"; } catch (Exception ignored) {}
