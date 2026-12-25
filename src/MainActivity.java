@@ -961,7 +961,7 @@ public class MainActivity extends Activity {
 
     private void closeDoc(Doc d) {
         if (d == active) syncActive();
-        if (d.dirty && !d.content.isEmpty()) {
+        if (d.dirty && (d.uri != null || !d.content.isEmpty())) {
             new AlertDialog.Builder(this)
                 .setTitle("Close " + d.name)
                 .setMessage("This file has unsaved changes. Close it anyway?")
@@ -2139,7 +2139,7 @@ public class MainActivity extends Activity {
 
     private void revertFile(Doc d) {
         if (d == null || d.uri == null) { toast("No file on disk"); return; }
-        if (d.dirty && !d.content.isEmpty()) {
+        if (d.dirty) {
             new AlertDialog.Builder(this)
                 .setTitle("Revert file")
                 .setMessage("Discard unsaved changes and reload " + d.name + "?")
@@ -2159,6 +2159,7 @@ public class MainActivity extends Activity {
             d.dirty = false;
             d.selStart = 0;
             d.selEnd = 0;
+            d.scrollX = 0;
             d.scrollY = 0;
             if (!d.typeLocked) d.type = detectType(d.name, d.content);
             updateDocMeta(d);
@@ -2273,7 +2274,11 @@ public class MainActivity extends Activity {
         try {
             getContentResolver().takePersistableUriPermission(uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {}
+        }
     }
 
     private String displayName(Uri uri) {
@@ -2337,7 +2342,7 @@ public class MainActivity extends Activity {
             updateDocMeta(d);
             rememberRecent(uri, name);
             if (active != null && active.uri == null && !active.dirty && active.content.isEmpty()
-                    && active.name.matches("untitled(-\\d+)\\.txt") && docs.size() == 1) {
+                    && active.name.matches("untitled(-\\d+)?\\.txt") && docs.size() == 1) {
                 docs.remove(active);
                 active = null;
             }
@@ -2687,7 +2692,7 @@ public class MainActivity extends Activity {
     private String sniffType(String t) {
         String s = t.trim().toLowerCase(Locale.US);
         if (s.isEmpty()) return "txt";
-        if (!s.startsWith("<?xml") && s.matches("(?s).*<(!doctype html|html|head|body|div|span|table|thead|tbody|tr|td|th|p|ul|ol|li|a|h[1-6]|img|form|input|button|label|select|script|style|br|hr|meta|nav|section|header|footer|main|canvas|b|i|em|strong)[\\s/>].*")) return "html";
+        if (s.startsWith("<") && !s.startsWith("<?xml") && s.matches("(?s).*<(!doctype html|html|head|body|div|span|table|thead|tbody|tr|td|th|p|ul|ol|li|a|h[1-6]|img|form|input|button|label|select|script|style|br|hr|meta|nav|section|header|footer|main|canvas|b|i|em|strong)[\\s/>].*")) return "html";
         if (s.startsWith("<?xml") || (s.startsWith("<") && s.contains("</"))) return "xml";
         if (s.startsWith("{") || s.startsWith("[")) {
             try { new JSONObject(t); return "json"; } catch (Exception ignored) {}
