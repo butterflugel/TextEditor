@@ -319,7 +319,7 @@ public class MainActivity extends Activity {
         currentLine = prefs.getBoolean("currentLine", true);
         codeKeys = prefs.getBoolean("codeKeys", false);
         caseSensitive = prefs.getBoolean("caseSensitive", false);
-        fontSize = prefs.getInt("font", 14);
+        fontSize = Math.max(12, Math.min(16, prefs.getInt("font", 14)));
         dark = resolveDark();
         buildUi();
         applyTheme();
@@ -1154,8 +1154,11 @@ public class MainActivity extends Activity {
         if (t.equals(active.type)) return;
         active.type = t;
         if (active.name.matches("untitled(-\\d+)?\\.\\w+")) {
-            String renamed = uniqueName("untitled", t);
-            if (!renamed.equals(active.name)) active.name = renamed;
+            String current = active.name;
+            active.name = "";
+            String stem = current.substring(0, current.lastIndexOf('.'));
+            String renamed = stem + "." + t;
+            active.name = hasName(renamed) ? uniqueName("untitled", t) : renamed;
         }
         renderTabs();
         updatePos();
@@ -1398,7 +1401,7 @@ public class MainActivity extends Activity {
         Collections.sort(regions, (a, b) -> Integer.compare(a.start, b.start));
         int pos = hlFrom;
         for (Region r : regions) {
-            if (r.end <= hlFrom || r.start >= hlTo) continue;
+            if (r.end <= hlFrom || r.start >= hlTo || Math.min(r.end, hlTo) <= pos) continue;
             int rs = Math.max(r.start, hlFrom);
             int re = Math.min(r.end, hlTo);
             if (rs < pos) {
@@ -1715,7 +1718,7 @@ public class MainActivity extends Activity {
             inner.addView(clearHist);
         }
         inner.addView(sectionLabel("SETTINGS"));
-        inner.addView(sliderHeader("Theme", ""));
+        inner.addView(sliderHeader("Theme"));
         inner.addView(new Steps(this, new String[]{"System", "Day", "Night"}, themeMode,
                 cAccent, cBorder, cText, cMuted, picked -> {
             themeMode = picked;
@@ -1757,57 +1760,25 @@ public class MainActivity extends Activity {
             updateCodeKeys();
             buildDrawer();
         }));
-        LinearLayout fontRow = sliderHeader("Font size", fontSize + "sp");
-        final TextView fontValue = (TextView) fontRow.getChildAt(1);
-        inner.addView(fontRow);
-        SeekBar fontSlider = makeSlider(11, fontSize - 11);
-        fontSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                fontSize = progress + 11;
-                fontValue.setText(fontSize + "sp");
-                editor.setTextSize(fontSize);
-            }
-            public void onStartTrackingTouch(SeekBar sb) {}
-            public void onStopTrackingTouch(SeekBar sb) {
-                prefs.edit().putInt("font", fontSize).apply();
-            }
-        });
-        inner.addView(fontSlider);
+        inner.addView(sliderHeader("Font size"));
+        inner.addView(new Steps(this, new String[]{"12", "13", "14", "15", "16"}, fontSize - 12,
+                cAccent, cBorder, cText, cMuted, picked -> {
+            fontSize = picked + 12;
+            prefs.edit().putInt("font", fontSize).apply();
+            editor.setTextSize(fontSize);
+        }), new LinearLayout.LayoutParams(-1, dp(58)));
         drawer.post(() -> {
             if (drawer.getChildCount() > 0) drawer.getChildAt(0).scrollTo(0, restoreY);
         });
     }
 
-    private LinearLayout sliderHeader(String label, String value) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(40));
-        row.setPadding(0, dp(8), 0, 0);
-        TextView l = new TextView(this);
-        l.setText(label);
-        l.setTextSize(15);
-        l.setTextColor(cText);
-        TextView v = new TextView(this);
-        v.setText(value);
-        v.setTextSize(13);
-        v.setTextColor(cMuted);
-        v.setGravity(Gravity.END);
-        row.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
-        row.addView(v);
-        return row;
-    }
-
-    private SeekBar makeSlider(int max, int progress) {
-        SeekBar s = new SeekBar(this);
-        s.setMax(max);
-        s.setProgress(progress);
-        s.setPadding(dp(12), dp(10), dp(12), dp(10));
-        s.setProgressDrawable(s.getProgressDrawable().mutate());
-        s.setThumb(s.getThumb().mutate());
-        s.getProgressDrawable().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
-        s.getThumb().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
-        return s;
+    private TextView sliderHeader(String label) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(15);
+        t.setTextColor(cText);
+        t.setPadding(0, dp(16), 0, dp(4));
+        return t;
     }
 
     private void buildRightPane() {
@@ -2147,12 +2118,15 @@ public class MainActivity extends Activity {
                 ensureCharset(active);
                 writeUri(uri, active.content, active.charset);
                 active.uri = uri;
+                for (int k = docs.size() - 1; k >= 0; k--) {
+                    Doc other = docs.get(k);
+                    if (other != active && !other.dirty && sameFile(uri, other.uri)) docs.remove(k);
+                }
                 updateDocMeta(active);
                 String name = displayName(uri);
                 if (name != null) {
                     active.name = name;
-                    active.type = detectType(name, active.content);
-                    active.typeLocked = false;
+                    if (!active.typeLocked) active.type = detectType(name, active.content);
                 }
                 active.dirty = false;
                 rememberRecent(uri, active.name);
@@ -2226,9 +2200,17 @@ public class MainActivity extends Activity {
         return new String[]{text, charset};
     }
 
+    private boolean sameFile(Uri a, Uri b) {
+        if (b == null) return false;
+        if (a.equals(b)) return true;
+        if (!DocumentsContract.isDocumentUri(this, a) || !DocumentsContract.isDocumentUri(this, b)) return false;
+        return String.valueOf(a.getAuthority()).equals(b.getAuthority())
+                && DocumentsContract.getDocumentId(a).equals(DocumentsContract.getDocumentId(b));
+    }
+
     private void openUri(Uri uri) {
         for (Doc d : docs) {
-            if (uri.equals(d.uri)) { switchDoc(d); return; }
+            if (sameFile(uri, d.uri)) { switchDoc(d); return; }
         }
         takePerm(uri);
         try {
@@ -2237,7 +2219,6 @@ public class MainActivity extends Activity {
             String charset = data[1];
             String name = displayName(uri);
             if (name == null || name.isEmpty()) name = uniqueName("untitled", "txt");
-            if (hasName(name)) name = uniqueName(name.replaceAll("\\.[^.]+$", ""), extOf(name));
             Doc d = newDoc(name, text, false);
             d.uri = uri;
             d.charset = charset;
