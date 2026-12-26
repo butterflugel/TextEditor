@@ -26,6 +26,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.*;
 import org.json.*;
+import static com.butterflugel.texteditor.FileTypes.*;
+import static com.butterflugel.texteditor.Syntax.*;
 
 public class MainActivity extends Activity {
     private static final int REQ_OPEN = 1;
@@ -35,10 +37,6 @@ public class MainActivity extends Activity {
     private static final int MAX_FILE = 5 * 1024 * 1024;
     private static final int HL_WINDOW = 12000;
     private static final int BULK_CHANGE = 8000;
-    private static final String[] LANGS = {"txt", "html", "css", "js", "json", "md", "xml", "yaml", "php", "py",
-            "java", "kt", "c", "cpp", "cs", "sh", "sql", "go", "rust", "ruby", "swift", "dart", "lua", "perl",
-            "r", "scala", "groovy", "powershell", "bat", "ini", "make", "docker", "diff", "graphql", "proto",
-            "elixir", "haskell", "clojure", "fsharp", "asm", "hcl"};
     private int cBg, cSurface, cSurface2, cBorder, cText, cMuted, cAccent, cAccentInk, cAmber, cRed;
     private int cKw, cStr, cCom, cNum, cTag;
     private boolean dark, previewOpen, findOpen, loading, previewOnline, editorStale;
@@ -64,6 +62,7 @@ public class MainActivity extends Activity {
     private final List<Integer> matches = new ArrayList<Integer>();
     private final Set<String> previewMissing = Collections.synchronizedSet(new LinkedHashSet<String>());
     private Doc active;
+    private Doc pendingSave;
     private int previewRestoreX = -1, previewRestoreY = -1;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -325,7 +324,40 @@ public class MainActivity extends Activity {
         buildUi();
         applyTheme();
         if (!restoreSession()) addDoc(newDoc("untitled.txt", "", false));
+        offerRecovery();
         if (b == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleIntent(getIntent());
+    }
+
+    private void offerRecovery() {
+        File[] left = FileStore.backupDir(this).listFiles();
+        if (left == null || left.length == 0) return;
+        final File backup = left[0];
+        final String name = backup.getName().substring(backup.getName().indexOf('~') + 1);
+        new AlertDialog.Builder(this)
+            .setTitle("Recover " + name)
+            .setMessage("A save did not finish. Open the previous version in a new tab?")
+            .setPositiveButton("Open", (d, w) -> recover(backup, name))
+            .setNegativeButton("Discard", (d, w) -> {
+                backup.delete();
+                offerRecovery();
+            })
+            .setNeutralButton("Later", null)
+            .show();
+    }
+
+    private void recover(File backup, String name) {
+        try {
+            String[] data = readUriContent(Uri.fromFile(backup));
+            Doc d = newDoc(uniqueName("recovered-" + name.replaceAll("\\.[^.]+$", ""),
+                    extOf(name).isEmpty() ? "txt" : extOf(name)), data[0], true);
+            d.charset = data[1];
+            addDoc(d);
+            saveSession(true);
+            backup.delete();
+            offerRecovery();
+        } catch (Exception e) {
+            toast("Could not recover, backup kept");
+        }
     }
 
     protected void onNewIntent(Intent i) {
@@ -421,7 +453,7 @@ public class MainActivity extends Activity {
         appTitle.setTextSize(15);
         appTitle.setTypeface(null, Typeface.BOLD);
         TextView versionText = new TextView(this);
-        versionText.setText(Version.NAME);
+        versionText.setText("v" + Version.NAME);
         versionText.setTextColor(0xFF9AA3B2);
         versionText.setTextSize(12);
         versionText.setGravity(Gravity.END);
@@ -1419,100 +1451,6 @@ public class MainActivity extends Activity {
         spanSub(e, t, from, to, "/\\*[\\s\\S]*?\\*/|//[^\\n]*", cCom);
     }
 
-    private String commentsFor(String type) {
-        switch (type) {
-            case "py": case "sh": case "ruby": case "perl": case "r": case "elixir":
-            case "powershell": case "graphql":
-                return "#[^\\n]*";
-            case "hcl": return "#[^\\n]*|//[^\\n]*";
-            case "lua": return "--\\[\\[[\\s\\S]*?\\]\\]|--[^\\n]*";
-            case "haskell": return "\\{-[\\s\\S]*?-\\}|--[^\\n]*";
-            case "clojure": return ";[^\\n]*";
-            case "sql": return "--[^\\n]*|/\\*[\\s\\S]*?\\*/";
-            case "fsharp": return "\\(\\*[\\s\\S]*?\\*\\)|//[^\\n]*";
-            case "bat": return "(?im)^\\s*(rem\\b|::)[^\\n]*";
-            case "asm": return ";[^\\n]*|#[^\\n]*";
-            default: return "/\\*[\\s\\S]*?\\*/|//[^\\n]*";
-        }
-    }
-
-    private String keywordsFor(String type) {
-        String words;
-        switch (type) {
-            case "py":
-                words = "def|class|return|if|elif|else|for|while|import|from|as|with|try|except|finally|raise|pass|break|continue|lambda|yield|global|assert|del|in|is|not|and|or|True|False|None|async|await|print|len|range|self";
-                break;
-            case "sql":
-                return "(?i)\\b(select|from|where|insert|into|values|update|set|delete|create|table|drop|alter|add|primary|key|foreign|references|join|left|right|inner|outer|on|group|by|order|having|limit|offset|as|and|or|not|null|is|in|like|between|exists|case|when|then|else|end|distinct|union|all|count|sum|avg|max|min|index|view|begin|commit|rollback)\\b";
-            case "sh":
-                words = "if|then|else|elif|fi|for|while|until|do|done|case|esac|function|return|exit|echo|printf|read|local|export|source|set|shift|test|in";
-                break;
-            case "go":
-                words = "package|import|func|return|if|else|for|range|switch|case|default|break|continue|go|defer|chan|select|map|struct|interface|type|const|var|nil|true|false|make|new|len|cap|append|copy|delete|panic|recover|fallthrough|goto|byte|rune|string|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|uintptr|float32|float64|bool|error";
-                break;
-            case "rust":
-                words = "fn|let|mut|const|static|struct|enum|impl|trait|pub|use|mod|crate|self|Self|super|match|if|else|for|while|loop|break|continue|return|move|ref|as|in|where|dyn|unsafe|async|await|type|Box|Vec|String|Option|Result|Some|None|Ok|Err|true|false|u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64|bool|char|str";
-                break;
-            case "ruby":
-                words = "def|end|class|module|if|elsif|else|unless|while|until|for|in|do|begin|rescue|ensure|raise|return|yield|then|case|when|require|require_relative|include|extend|attr_accessor|attr_reader|attr_writer|puts|print|nil|true|false|self|super|lambda|proc|new|and|or|not|defined|block_given|loop|each|map|select|reject";
-                break;
-            case "swift":
-                words = "func|let|var|class|struct|enum|protocol|extension|import|return|if|else|guard|for|while|repeat|switch|case|default|break|continue|in|where|do|try|catch|throw|throws|defer|init|deinit|self|super|nil|true|false|public|private|internal|fileprivate|open|static|final|override|mutating|weak|unowned|lazy|some|any|async|await|actor|typealias|associatedtype|as|is|print|Int|Double|String|Bool|Array|Dictionary|Optional";
-                break;
-            case "dart":
-                words = "import|export|library|part|class|abstract|extends|implements|with|mixin|enum|void|int|double|num|String|bool|var|final|const|static|late|dynamic|Future|Stream|async|await|yield|if|else|for|while|do|switch|case|default|break|continue|return|try|catch|finally|throw|rethrow|new|this|super|null|true|false|factory|operator|get|set|required|typedef|print|List|Map|Set";
-                break;
-            case "lua":
-                words = "function|end|local|if|then|else|elseif|for|while|do|repeat|until|return|break|in|and|or|not|nil|true|false|goto|print|pairs|ipairs|require|table|string|math";
-                break;
-            case "perl":
-                words = "my|our|local|sub|if|elsif|else|unless|while|until|for|foreach|do|last|next|redo|return|use|require|package|print|printf|say|die|warn|chomp|push|pop|shift|unshift|keys|values|each|map|grep|sort|join|split|defined|undef|eval|BEGIN|END";
-                break;
-            case "r":
-                words = "function|if|else|for|while|repeat|break|next|return|in|TRUE|FALSE|NULL|NA|Inf|NaN|library|require|source|print|paste|paste0|list|data.frame|matrix|vector|factor|apply|sapply|lapply|tapply|switch|tryCatch|stop|warning|message";
-                break;
-            case "scala":
-                words = "def|val|var|class|object|trait|extends|with|import|package|if|else|for|while|do|match|case|yield|return|new|this|super|override|abstract|final|sealed|implicit|lazy|type|try|catch|finally|throw|throws|null|true|false|Option|Some|None|List|Seq|Map|Set|String|Int|Double|Boolean|Unit|Any|AnyRef|Nothing";
-                break;
-            case "groovy":
-                words = "def|class|interface|trait|extends|implements|import|package|if|else|for|while|switch|case|default|break|continue|return|try|catch|finally|throw|throws|new|this|super|null|true|false|static|final|abstract|public|private|protected|void|in|as|instanceof|assert|String|List|Map";
-                break;
-            case "powershell":
-                return "(?i)\\b(function|param|begin|process|end|if|elseif|else|switch|for|foreach|while|do|until|break|continue|return|exit|try|catch|finally|throw|trap|filter|in|not|and|or|xor|Write-Host|Write-Output|Write-Error|Write-Warning|New-Object|Import-Module|Export-ModuleMember|Set-Variable|Get-Content|Set-Content|true|false)\\b";
-            case "bat":
-                return "(?i)\\b(echo|set|setlocal|endlocal|if|else|for|in|do|goto|call|exit|pause|shift|start|cd|md|rd|del|copy|move|ren|type|not|exist|defined|errorlevel|equ|neq|lss|leq|gtr|geq)\\b";
-            case "graphql":
-                words = "query|mutation|subscription|fragment|on|schema|type|interface|union|enum|input|scalar|extend|implements|directive|true|false|null|String|Int|Float|Boolean|ID";
-                break;
-            case "proto":
-                words = "syntax|package|import|option|message|service|rpc|returns|enum|oneof|map|repeated|optional|required|reserved|extend|stream|true|false|double|float|int32|int64|uint32|uint64|sint32|sint64|fixed32|fixed64|sfixed32|sfixed64|bool|string|bytes";
-                break;
-            case "elixir":
-                words = "def|defp|defmodule|defmacro|defstruct|defprotocol|defimpl|do|end|if|else|unless|cond|case|when|with|for|fn|receive|after|rescue|catch|try|raise|throw|import|alias|require|use|nil|true|false|and|or|not|in|quote|unquote|spawn|send|self|IO|Enum|Map|String";
-                break;
-            case "haskell":
-                words = "module|where|import|data|type|newtype|class|instance|deriving|do|let|in|case|of|if|then|else|otherwise|True|False|Nothing|Just|Left|Right|return|pure|undefined|error|show|read|print|putStrLn|Int|Integer|String|Bool|Char|Float|Double|Maybe|Either|IO";
-                break;
-            case "clojure":
-                words = "def|defn|defmacro|defonce|defmulti|defmethod|defprotocol|defrecord|deftype|let|letfn|if|when|cond|condp|case|do|fn|loop|recur|doseq|dotimes|for|while|try|catch|finally|throw|quote|ns|require|use|import|nil|true|false";
-                break;
-            case "fsharp":
-                words = "let|mutable|rec|fun|function|match|with|if|then|elif|else|for|while|do|done|begin|end|module|namespace|open|type|member|static|abstract|override|interface|inherit|new|try|finally|raise|yield|return|val|of|when|as|in|upcast|downcast|true|false|null|unit|async";
-                break;
-            case "asm":
-                return "(?i)\\b(section|segment|global|extern|db|dw|dd|dq|resb|resw|resd|resq|equ|times|align|bits|use16|use32|use64|mov|add|sub|mul|div|inc|dec|cmp|jmp|je|jne|jz|jnz|jg|jl|jge|jle|call|ret|push|pop|lea|int|nop|xor|or|and|test|shl|shr)\\b";
-            case "hcl":
-                words = "resource|data|variable|output|module|provider|terraform|locals|backend|required_providers|required_version|source|version|count|for_each|depends_on|lifecycle|true|false|null";
-                break;
-            case "java": case "kt": case "c": case "cpp": case "cs":
-                words = "public|private|protected|static|final|void|int|long|double|float|boolean|bool|char|byte|short|class|interface|enum|extends|implements|new|return|if|else|for|while|do|switch|case|break|continue|try|catch|finally|throw|throws|import|package|namespace|using|struct|union|typedef|const|unsigned|signed|virtual|override|abstract|fun|val|var|object|companion|when|is|in|as|this|super|null|true|false|String|async|await|internal|sealed|data|init|sizeof|auto|template|typename|nullptr|foreach|get|set";
-                break;
-            default:
-                words = "const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|await|async|true|false|null|undefined|this|typeof|instanceof|switch|case|break|continue|try|catch|throw|interface|type|enum|extends|implements|public|private|readonly|void";
-        }
-        return "\\b(" + words + ")\\b";
-    }
-
     private void span(Editable e, String t, String regex, int color) {
         spanSub(e, t, hlFrom, hlTo, regex, color);
     }
@@ -1777,7 +1715,17 @@ public class MainActivity extends Activity {
             inner.addView(clearHist);
         }
         inner.addView(sectionLabel("SETTINGS"));
-        addThemeSlider(inner);
+        inner.addView(sliderHeader("Theme", ""));
+        inner.addView(new Steps(this, new String[]{"System", "Day", "Night"}, themeMode,
+                cAccent, cBorder, cText, cMuted, picked -> {
+            themeMode = picked;
+            prefs.edit().putInt("themeMode", themeMode).apply();
+            dark = resolveDark();
+            applyTheme();
+            renderTabs();
+            scheduleHighlight();
+            drawer.post(this::buildDrawer);
+        }), new LinearLayout.LayoutParams(-1, dp(58)));
         inner.addView(settingRow("Word wrap", wrap ? "On" : "Off", () -> {
             wrap = !wrap;
             prefs.edit().putBoolean("wrap", wrap).apply();
@@ -1851,55 +1799,15 @@ public class MainActivity extends Activity {
     }
 
     private SeekBar makeSlider(int max, int progress) {
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(max);
-        sb.setProgress(progress);
-        sb.setThumbOffset(0);
-        sb.setPadding(dp(14), dp(6), dp(14), dp(10));
-        sb.getProgressDrawable().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
-        if (sb.getThumb() != null) sb.getThumb().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
-        return sb;
-    }
-
-    private void addThemeSlider(LinearLayout box) {
-        LinearLayout row = sliderHeader("Theme", themeName());
-        final TextView value = (TextView) row.getChildAt(1);
-        box.addView(row);
-        SeekBar slider = makeSlider(2, themeMode);
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                if (!fromUser || progress == themeMode) return;
-                themeMode = progress;
-                prefs.edit().putInt("themeMode", themeMode).apply();
-                dark = resolveDark();
-                applyTheme();
-                renderTabs();
-                scheduleHighlight();
-                value.setText(themeName());
-            }
-            public void onStartTrackingTouch(SeekBar sb) {}
-            public void onStopTrackingTouch(SeekBar sb) { buildDrawer(); }
-        });
-        box.addView(slider);
-        LinearLayout labels = new LinearLayout(this);
-        labels.setOrientation(LinearLayout.HORIZONTAL);
-        labels.setPadding(dp(4), 0, dp(4), dp(4));
-        String[] names = {"System", "Day", "Night"};
-        int[] gravities = {Gravity.START, Gravity.CENTER, Gravity.END};
-        for (int i = 0; i < 3; i++) {
-            TextView t = new TextView(this);
-            t.setText(names[i]);
-            t.setTextSize(12);
-            t.setTextColor(themeMode == i ? cText : cMuted);
-            if (themeMode == i) t.setTypeface(null, Typeface.BOLD);
-            t.setGravity(gravities[i]);
-            labels.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        }
-        box.addView(labels);
-    }
-
-    private String themeName() {
-        return themeMode == 0 ? "System" : themeMode == 1 ? "Day" : "Night";
+        SeekBar s = new SeekBar(this);
+        s.setMax(max);
+        s.setProgress(progress);
+        s.setPadding(dp(12), dp(10), dp(12), dp(10));
+        s.setProgressDrawable(s.getProgressDrawable().mutate());
+        s.setThumb(s.getThumb().mutate());
+        s.getProgressDrawable().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
+        s.getThumb().setColorFilter(cAccent, PorterDuff.Mode.SRC_IN);
+        return s;
     }
 
     private void buildRightPane() {
@@ -2088,6 +1996,7 @@ public class MainActivity extends Activity {
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/octet-stream");
         i.putExtra(Intent.EXTRA_TITLE, suggestedSaveName());
+        pendingSave = active;
         startActivityForResult(i, REQ_SAVE);
     }
 
@@ -2205,16 +2114,8 @@ public class MainActivity extends Activity {
     }
 
     private void writeUri(Uri uri, String text, String charset) throws Exception {
-        ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "wt");
-        if (pfd == null) throw new IOException("No file descriptor");
-        try {
-            FileOutputStream out = new FileOutputStream(pfd.getFileDescriptor());
-            out.write(text.getBytes(Charset.forName(charset)));
-            out.flush();
-            pfd.getFileDescriptor().sync();
-        } finally {
-            pfd.close();
-        }
+        String name = displayName(uri);
+        FileStore.write(this, uri, name == null ? "file.txt" : name, text.getBytes(Charset.forName(charset)));
     }
 
     protected void onActivityResult(int req, int res, Intent data) {
@@ -2237,6 +2138,8 @@ public class MainActivity extends Activity {
             for (Uri u : uris) openUri(u);
         } else if (req == REQ_SAVE) {
             Uri uri = data.getData();
+            if (pendingSave != null && docs.contains(pendingSave)) switchDoc(pendingSave);
+            pendingSave = null;
             if (uri == null || active == null) return;
             try {
                 takePerm(uri);
@@ -2334,7 +2237,6 @@ public class MainActivity extends Activity {
             String charset = data[1];
             String name = displayName(uri);
             if (name == null || name.isEmpty()) name = uniqueName("untitled", "txt");
-            if (extOf(name).isEmpty()) name = name + "." + detectType(name, text);
             if (hasName(name)) name = uniqueName(name.replaceAll("\\.[^.]+$", ""), extOf(name));
             Doc d = newDoc(name, text, false);
             d.uri = uri;
@@ -2645,67 +2547,6 @@ public class MainActivity extends Activity {
             })
             .setNegativeButton("Cancel", null)
             .show();
-    }
-
-    private String extOf(String name) {
-        if (name == null) return "";
-        String n = name.toLowerCase(Locale.US);
-        if (n.equals("dockerfile") || n.endsWith("/dockerfile")) return "docker";
-        if (n.equals("makefile") || n.endsWith("/makefile")) return "make";
-        int dot = n.lastIndexOf('.');
-        if (dot < 0 || dot == n.length() - 1) return "";
-        return n.substring(dot + 1);
-    }
-
-    private String detectType(String name, String content) {
-        String ext = extOf(name);
-        switch (ext) {
-            case "htm": return "html";
-            case "mjs": case "cjs": case "jsx": case "ts": case "tsx": return "js";
-            case "yml": return "yaml";
-            case "h": case "hpp": case "cc": case "cxx": return "cpp";
-            case "kts": return "kt";
-            case "rb": return "ruby";
-            case "rs": return "rust";
-            case "ps1": case "psm1": return "powershell";
-            case "cmd": return "bat";
-            case "toml": case "cfg": case "conf": case "properties": return "ini";
-            case "markdown": return "md";
-            case "svg": return "xml";
-            case "gql": return "graphql";
-            case "ex": case "exs": return "elixir";
-            case "hs": return "haskell";
-            case "clj": case "cljs": return "clojure";
-            case "fs": case "fsx": return "fsharp";
-            case "s": case "asm": return "asm";
-            case "tf": case "tfvars": return "hcl";
-            case "pl": case "pm": return "perl";
-            case "pyw": return "py";
-            case "bash": case "zsh": return "sh";
-        }
-        for (String lang : LANGS) if (lang.equals(ext)) return lang;
-        if (ext.equals("txt") || ext.isEmpty()) return sniffType(content == null ? "" :
-                content.substring(0, Math.min(content.length(), 8000)));
-        return "txt";
-    }
-
-    private String sniffType(String t) {
-        String s = t.trim().toLowerCase(Locale.US);
-        if (s.isEmpty()) return "txt";
-        if (s.startsWith("<") && !s.startsWith("<?xml") && s.matches("(?s).*<(!doctype html|html|head|body|div|span|table|thead|tbody|tr|td|th|p|ul|ol|li|a|h[1-6]|img|form|input|button|label|select|script|style|br|hr|meta|nav|section|header|footer|main|canvas|b|i|em|strong)[\\s/>].*")) return "html";
-        if (s.startsWith("<?xml") || (s.startsWith("<") && s.contains("</"))) return "xml";
-        if (s.startsWith("{") || s.startsWith("[")) {
-            try { new JSONObject(t); return "json"; } catch (Exception ignored) {}
-            try { new JSONArray(t); return "json"; } catch (Exception ignored) {}
-        }
-        if (s.startsWith("#!/bin/sh") || s.startsWith("#!/bin/bash") || s.startsWith("#!/usr/bin/env bash")) return "sh";
-        if (s.startsWith("#!/usr/bin/env python") || s.contains("\ndef ") || s.startsWith("import ")
-                && s.contains("print(")) return "py";
-        if (s.contains("function ") || s.contains("const ") || s.contains("=>")) return "js";
-        if (s.matches("(?s).*\\{[^}]*:[^}]*;.*\\}.*") && (s.contains("color") || s.contains("margin")
-                || s.contains("padding") || s.contains("display"))) return "css";
-        if (s.startsWith("# ") || s.contains("\n## ")) return "md";
-        return "txt";
     }
 
     private void scheduleSave() {
